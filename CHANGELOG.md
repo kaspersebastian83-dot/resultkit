@@ -11,6 +11,7 @@
 - **Druckseite:** Fuß „… keine gutachterliche Bewertung“ statt „keine Bewertung“ (die Zellen sind nach Skala eingefärbt).
 - **Vorläufiger Bericht beim Import:** Hinweis kürzer, ohne „Ergebniskarte, Raumbuch und Anlagen“.
 - Version 2.7.1 (`APP_VERSION`, `package.json`); Tests: Versionszeile in `tests/browser.mjs` und `tests/auftrag-browser.mjs`, Fußtext in `tests/druck-browser.mjs`, neuer Fall „mehrdeutige Zahl“ in `tests/ergebnisse.mjs`.
+- **Spektron-Kette:** BerichtKit 1.29.1 fragt „Trotzdem speichern?“ im eigenen Dialog statt mit `confirm()` – `tests/suite-kette.mjs` klickt den Knopf jetzt (sonst Zeitüberschreitung, auch auf main).
 
 ## 2.7.0 · 27.11.2026 – Laboraufträge aus LabelKit übernehmen (Plan resultkit-nachauftrag-plan.md, R1–R8)
 - **R1/R7 – Datenformat:** einziges neues Feld `auftrag.proben[].auftrag` in `_Ergebnisse.json` (Kennung „a1“, „a2“ … aus LabelKit 5.5.0), nur wenn sie gilt. `version` bleibt 1 (alle Leser prüfen `version === 1`); kein Feld am Bericht, keine Liste der Aufträge, kein Datum. Aufträge je Prüfbericht werden aus seinen Proben gerechnet. Lesart als Kommentar an `ErgebnisDatei`. Ein Projekt mit einem Auftrag: Datei bis auf `uebernommen`/`app.version` gleich wie mit 2.6.1 (Test).
