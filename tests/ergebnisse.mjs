@@ -597,4 +597,10 @@ ok('2.7 R6: Versionsvergleich und Versionssperre (neuere app.version oder neuere
  assert.equal(E.neuereFassung(JSON.stringify({...d,version:2}),'2.7.0'),'einer neueren ResultKit-Fassung (Format 2)');
  assert.equal(E.neuereFassung(null,'2.7.0'),'');assert.equal(E.neuereFassung('{kaputt','2.7.0'),'');assert.equal(E.neuereFassung(JSON.stringify({format:'anders',app:{version:'9'}}),'2.7.0'),'');
 });
+ok('2.7.1: „1.790“ / „1,790“ an einem Hauptwert → Hinweis „Zahl nicht eindeutig“; eindeutige Zahlen und Nebenwerte ohne Hinweis',()=>{
+ const u=E.uebersicht('99.9001',auftrag(),[{report:fassung('AR-91-01',[[1,pak('1.790')],[2,pak('1.790,5')],[3,[{p:'Benzo[a]pyren',r:'1.200',u:U}]]]),geaendert:1}]);
+ const h=l=>u.zeilen.find(z=>z.label===l).hinweise.filter(x=>/nicht eindeutig/.test(x));
+ assert.deepEqual(h('P1'),[`${SUM} „1.790“ (Bericht AR-91-01): Zahl nicht eindeutig (Tausenderpunkt oder Komma?) – nicht bewertet, bitte im PDF prüfen.`]);
+ assert.deepEqual(h('P2'),[],'1.790,5 ist eindeutig');assert.deepEqual(h('P3'),[],'nur Hauptwerte');
+});
 console.log(`${n} Prüfungen ResultKit-Kern bestanden`);

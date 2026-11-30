@@ -98,7 +98,11 @@ export function stornoHinweis(label:string,berichte:string[],mitWerten:boolean){
   :`${label} ist in LabelKit storniert, steht aber im ${b} (ohne Messwerte) – gehört zu keiner offenen Probe.`;
 }
 const gross=(s:string)=>s.toUpperCase();
+/** „2026-11-24“ → „24.11.2026“ (sonst unverändert) – Daten in Hinweisen deutsch. */
+const tagDe=(iso:string)=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?`${m[3]}.${m[2]}.${m[1]}`:iso;};
 const HAUPTWERT=/^\s*(?:(?:Summe|Σ)\s*16\s*EPA|Chlorid\b|Asbest)/i;
+/** Wie labNumber (bewertung.ts) „1.790“ oder „1,790“ – Tausenderpunkt oder Dezimalstelle? Wird nicht bewertet (2.7.1: Hinweis an der Probe). */
+const MEHRDEUTIG=/^[1-9]\d{0,2}[.,]\d{3}$/;
 /** Berichtsnummer in Grundnummer und Fassung teilen (ab 2.2, Entscheidung 10.11.2026): echte Eurofins-Nummern enden auf einen
  *  Fassungsblock („AR-…-01“, „-02“); eine Änderung am Bericht gibt die nächste Fassung. Gelesen wird er nur bei Eurofins und nur
  *  als genau zwei Ziffern nach dem letzten Strich. Sonst (anderes Labor, kein Block) ist die ganze Nummer der Grund, Fassung null:
@@ -221,10 +225,12 @@ export function uebersicht(projekt:string,auftrag:LabReport|null,eingaenge:Einga
   if(z.erwartet&&!b.ersetztDurch&&beschreibungVergleichbar(z.desc,s.desc,z.art)){const v=vergleich.get(b)||{n:0,ab:0};v.n++;if(beschreibungWeichtAb(z.desc,s.desc,z.art))v.ab++;vergleich.set(b,v);}
   if(z.erwartet&&beschreibungWeichtAb(z.desc,s.desc,z.art))z.hinweise.push(`Beschreibung: LabelKit „${z.desc}“, Bericht ${b.bericht||b.sources.xml||b.sources.pdf||''} „${tidy(s.desc)}“ – stimmt die Zuordnung? In LabelKit oder beim Labor klären.`);
   if(!z.desc)z.desc=tidy(s.desc);if(!z.art&&s.art)z.art=tidy(s.art);
-  if(z.erwartet&&z.datum&&s.datum&&z.datum!==s.datum)z.hinweise.push(`Probenahmedatum: LabelKit ${z.datum}, Bericht ${b.bericht} ${s.datum}.`);
+  if(z.erwartet&&z.datum&&s.datum&&z.datum!==s.datum)z.hinweise.push(`Probenahmedatum: LabelKit ${tagDe(z.datum)}, Bericht ${b.bericht} ${tagDe(s.datum)}.`);
   if(!z.datum&&s.datum)z.datum=s.datum;
   for(const a of abweichungen.get(b)?.[norm(s.ref)]||[])z.hinweise.push(`PDF zeigt einen anderen Wert – ${a.text} (Bericht ${b.bericht}). Bitte mit dem unterschriebenen PDF prüfen; berichtigen kann nur das Labor.`);
-  for(const w of s.werte||[])z.werte.push({...w,bericht:b.bericht,vorlaeufig:!!b.vorlaeufig});}
+  for(const w of s.werte||[])z.werte.push({...w,bericht:b.bericht,vorlaeufig:!!b.vorlaeufig});
+  // 2.7.1: „1.790“ / „1,790“ ist für die Bewertung mehrdeutig (labNumber → keine Zahl) – kein Farbpunkt, zählt nicht als auffällig. Nur sagen, nie raten.
+  if(!b.ersetztDurch)for(const w of s.werte||[])if(HAUPTWERT.test(w.p)&&MEHRDEUTIG.test(tidy(w.r)))z.hinweise.push(`${w.p} „${tidy(w.r)}“ (Bericht ${b.bericht}): Zahl nicht eindeutig (Tausenderpunkt oder Komma?) – nicht bewertet, bitte im PDF prüfen.`);}
  // Konflikt an der Probe: welche Parameter, welche Berichte, welche Werte
  for(const z of zeilen.values()){const jeP=new Map<string,typeof z.werte>();
   for(const w of z.werte){const k=tidy(w.p);jeP.set(k,[...(jeP.get(k)||[]),w]);}   // wie der Wertschlüssel: ohne Einheit (o41)

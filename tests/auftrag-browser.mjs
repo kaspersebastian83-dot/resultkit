@@ -66,7 +66,7 @@ try{
   assert.match(await f.textContent(),/Noch nicht vollständig: Auftrag 1 \(14\.08\.\): 13 von 13 ✓ · Auftrag 2 \(22\.08\.\): 0 von 8 · 8 offen\./,'Rückfrage je Auftrag');
   await f.getByRole('button',{name:'Trotzdem übernehmen'}).click();await until(async()=>await art()==='fertig','übernommen');
   const d=JSON.parse(await lies(ERG));
-  assert.equal(d.version,1);assert.equal(d.app.version,'2.7.0');
+  assert.equal(d.version,1);assert.equal(d.app.version,'2.7.1');
   assert.deepEqual(d.auftrag.proben.map(p=>p.auftrag),[...r(1,13).map(()=>'a1'),...r(14,21).map(()=>'a2')]);
   assert.deepEqual(d.offen,r(14,21).map(n=>`P${n}`));assert.equal(d.vollstaendig,false);
  });
@@ -98,7 +98,7 @@ try{
   await schreibe(ERG,text);await schreibe(`Laborergebnisse/${AR1}.pdf`,'%PDF-1.4 kein Inhalt');await pause();   // neuer Dateistand: sonst stünde „erneut übernehmen“ da
   await einlesen(AR1);
   assert.equal(await art(),'neuer');assert.equal(await jetzt.locator('h1').textContent(),'Neuere ResultKit-Fassung – bitte die Seite neu laden');
-  assert.match(await jetzt.textContent(),/stammt von ResultKit 2\.8\.0 – neuer als dieses Fenster \(2\.7\.0\)\..*Bitte die Seite neu laden \(Strg\+F5\)\./s);
+  assert.match(await jetzt.textContent(),/stammt von ResultKit 2\.8\.0 – neuer als dieses Fenster \(2\.7\.1\)\..*Bitte die Seite neu laden \(Strg\+F5\)\./s);
   assert.equal(await haupt.textContent(),'Ergebnisse ansehen →');assert.equal(await page.locator('#rk-stand').textContent(),'Übernahme gesperrt');
   assert.equal(await page.getByRole('button',{name:/übernehmen/i}).count(),0,'kein Knopf zum Übernehmen');
   if(process.env.AUFTRAG_BILD)await page.screenshot({path:`${process.env.AUFTRAG_BILD}/neuere-fassung.png`});

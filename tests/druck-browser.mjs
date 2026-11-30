@@ -90,7 +90,7 @@ try{
   assert.equal(await zeile('P3').locator('td.dr-w').first().evaluate(td=>td.classList.contains('dr-bew')&&td.classList.contains('dr-auff')),true,'412 µg/m² bewertet und auffällig');
   const k=await page.locator('.dr-kopf').textContent();
   for(const t of ['Ergebnisübersicht','vorläufig','99.9001','Musterort','EFH, Musterweg 1','Muster Versicherung AG','Stand der Laborergebnisse','übernommen am','AR-1-02','AR-1-03 (vorläufig'])assert.ok(k.includes(t),`Kopf: ${t}`);
-  assert.match(await page.locator('.dr-tabelle tfoot').textContent(),/Spektron ResultKit \d+\.\d+\.\d+ · Werte aus den Eurofins-Prüfberichten, keine Bewertung/);
+  assert.match(await page.locator('.dr-tabelle tfoot').textContent(),/Spektron ResultKit \d+\.\d+\.\d+ · Werte aus den Eurofins-Prüfberichten, keine gutachterliche Bewertung/);
   assert.ok(!(await page.locator('#rk-druck').textContent()).includes('P6'),'stornierte Probe nicht gedruckt');
   const seiten=await pdfSeiten(page);assert.equal(seiten.length,1);assert.ok(seiten[0].quer,'A4 quer');
   await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));await page.emulateMedia({media:'screen'});
@@ -107,7 +107,7 @@ try{
    assert.deepEqual(await page.locator('.dr-tabelle thead th').allTextContents(),['P-Nr.','Etage','Raum','PAK Σ16 EPA (µg/m²)','Oberfläche / -art'],'ohne Chlorid, Asbest, Bemerkung');
    const seiten=await pdfSeiten(page);
    assert.equal(seiten.length,seitenSoll,`${anzahl} Zeilen: ${seitenSoll} Seite(n)`);
-   for(const s of seiten){assert.ok(s.quer);assert.match(s.text,/Nr\.\s+Etage\s+Raum/,'Tabellenkopf auf jeder Seite');assert.match(s.text,/keine Bewertung/,'Fuß auf jeder Seite');}
+   for(const s of seiten){assert.ok(s.quer);assert.match(s.text,/Nr\.\s+Etage\s+Raum/,'Tabellenkopf auf jeder Seite');assert.match(s.text,/keine gutachterliche Bewertung/,'Fuß auf jeder Seite');}
    assert.deepEqual(fehler,[]);await context.close();
   }
  });

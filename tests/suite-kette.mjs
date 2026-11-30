@@ -239,6 +239,8 @@ try{
   await until(async()=>/14 µg\/m² in Probe 1/.test(await br.locator('#vorschau').textContent()),'Vorschau mit dem endgültigen Σ16 von P1');
   assert.equal(await br.inputValue('#fMitteilung'),'1','erste Mitteilung');
   await br.locator('#btnErstellen').click();
+  // BerichtKit ab 1.29.1: Rückfrage „Noch … Lücken – Trotzdem speichern?“ im eigenen Dialog statt confirm() (das wurde oben automatisch bestätigt)
+  const trotzdem=br.getByRole('button',{name:'Trotzdem speichern'});if(await trotzdem.waitFor({timeout:4000}).then(()=>true,()=>false))await trotzdem.click();
   await until(async()=>/✓ Gespeichert: Mitteilungen\/1\._Mitteilung_26\.0601\.docx/.test(await br.locator('#status').textContent()),'BerichtKit: gespeichert');
   const buf=await liesBinaer(br,WORT);assert.equal(buf.subarray(0,2).toString(),'PK','Word-Datei (ZIP)');
   const text=zipEintrag(buf,'word/document.xml').replace(/<[^>]+>/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ');

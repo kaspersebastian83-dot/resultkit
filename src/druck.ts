@@ -136,7 +136,7 @@ export function druckHtml(m:DModell,k:DruckKopf,bewerte:Bewerte):string{
  <table class="dr-tabelle">
   <thead><tr>${kopfZellen.map(([c,t])=>`<th scope="col" class="${c}">${esc(t)}</th>`).join('')}</tr></thead>
   <tbody>${m.zeilen.map(zeile).join('')||`<tr><td colspan="${n}">Keine Proben in der Übernahme.</td></tr>`}</tbody>
-  <tfoot><tr><td colspan="${n}"><span class="dr-fuss-r">${esc(k.nr)} ${esc(k.ort)}</span><span>Spektron ResultKit ${esc(k.version)} · Werte aus den Eurofins-Prüfberichten, keine Bewertung</span></td></tr></tfoot>
+  <tfoot><tr><td colspan="${n}"><span class="dr-fuss-r">${esc(k.nr)} ${esc(k.ort)}</span><span>Spektron ResultKit ${esc(k.version)} · Werte aus den Eurofins-Prüfberichten, keine gutachterliche Bewertung</span></td></tr></tfoot>
  </table>
 </section>`;
 }

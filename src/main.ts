@@ -20,7 +20,7 @@ import {uebersichtGruppen,sortiere,wertFuer,matrix,sortiereMatrix,tabelleDaten,a
 import {jetztDran,type Aktion,type Chip,type Knopf} from './jetzt';
 import {druckModell,druckHtml,type DruckKopf,type Bewerte} from './druck';
 
-export const APP_VERSION='2.7.0';
+export const APP_VERSION='2.7.1';
 const VORHER='_Ergebnisse.vorher.json';
 
 // ---- Projektübergabe: #projekt=<Ordnername> (Spektron-Leiste, Projektzentrale); alte ?projekt-Links werden bereinigt ----
@@ -237,7 +237,9 @@ function renderHinweise(s:Scan){
 /** „⚠ Hinweise“: Proben und Berichte mit Hinweisen aufklappen und zum ersten springen. */
 function hinweiseZeigen(){
  if(!scan)return;const s=scan;
- for(const g of uebersichtGruppen(s.u.zeilen))for(const z of g.zeilen){const q=quelleVon(s,z);if(q&&zeilenHinweise(q).length)aufgeklappt.add(`${g.gruppe}|${z.label}`);}
+ const mitHinweis=(z:UZeile)=>{const q=quelleVon(s,z);return !!q&&zeilenHinweise(q).length>0;},gruppen=uebersichtGruppen(s.u.zeilen);
+ for(const g of gruppen)for(const z of g.zeilen)if(mitHinweis(z))aufgeklappt.add(`${g.gruppe}|${z.label}`);
+ for(const r of matrix(gruppen))if(Object.values(r.zellen).some(z=>z&&mitHinweis(z)))aufgeklappt.add(`M|${r.key}`);   // „Nach Stelle“ (Standardansicht) hat eigene Schlüssel
  if(s.u.berichte.some(b=>berichtHinweise(b).length))($('berichte-block') as HTMLDetailsElement).open=true;
  if(filter!=='alle'){filter='alle';merke('filter',filter);}
  renderUebersicht(s);
@@ -400,7 +402,7 @@ function probeDetails(s:Scan,z:Zeile){
   ${feld('Stand',esc(z.neu?NEU:STATUS[z.status]))}
   ${s.u.auftraege.length&&z.erwartet?feld('Laborauftrag',esc(auftragZeile(s,z))):''}
   ${feld(berichte.length===1?'Prüfbericht':'Prüfberichte',berichte.map(bericht).join('<br>'))}
-  ${feld('Labor-Nr. · Probenahme',esc([probe?.labNr,datum(z.datum),[...new Set([z.typ,...(z.art||'').split(' · ')].filter(Boolean))].join(' · ')].filter(Boolean).join(' · ')),'mono-feld')}
+  ${feld(probe?.labNr?'Labor-Nr. · Probenahme':'Probenahme',esc([probe?.labNr,datum(z.datum),[...new Set([z.typ,...(z.art||'').split(' · ')].filter(Boolean))].join(' · ')].filter(Boolean).join(' · ')),'mono-feld')}
   ${z.ref&&z.ref!==z.label?feld('Probenreferenz',esc(z.ref)):''}
   ${beschreibung}
  </dl></div></div>`;
@@ -456,7 +458,7 @@ async function ausZentrale(name:string){
  if(!supported()){startHinweis('Dieser Browser kann keine Ordner öffnen. Bitte ResultKit in Chrome oder Edge verwenden.');return;}
  const root=await archiv();
  if(!root){startHinweis(`Projekt „${name}“: Der Archivordner ist in diesem Browser nicht bekannt. Bitte in der Projektzentrale einmal den Archivordner wählen – oder hier den Projektordner öffnen.`);return;}
- const los=async()=>{try{await oeffnen(await root.getDirectoryHandle(name) as Dir);}catch(e){startHinweis(`Projekt „${name}“ nicht gefunden in „${root.name}“: ${meldung(e)}`);}};
+ const los=async()=>{try{await oeffnen(await root.getDirectoryHandle(name) as Dir);}catch(e){startHinweis((e as DOMException)?.name==='NotFoundError'?`Projekt „${name}“ gibt es im Archivordner „${root.name}“ nicht (mehr) – vielleicht umbenannt oder verschoben. Bitte unten rechts den Projektordner öffnen.`:`Projekt „${name}“ ließ sich nicht öffnen: ${meldung(e)}`);}};
  if(await permission(root)){await los();return;}
  $('ordner-frage-text').innerHTML=`Projekt <b>${esc(name)}</b> aus der Projektzentrale`;$('ordner-frage').hidden=false;rk?.nachRender();
  $('ordner-erlauben').onclick=async()=>{if(await permission(root,true))await los();else toast('Ohne Zugriff auf den Archivordner kann das Projekt nicht geöffnet werden.',true);};
@@ -529,7 +531,7 @@ async function importieren(files:File[]){
   for(const dateien of gruppen.values()){
    const v:Vorschau={dateien,hinweise:[],ziel:new Map(),schonDa:false,fremd:false};
    try{v.report=await readLabFiles(dateien);if(!v.report.rows.length&&!v.report.bericht)v.fehler=v.report.warnings.join(' ')||'Kein Prüfbericht erkannt.';else v.hinweise=reportWarnings(v.report,{report:f.name});}catch(e){v.fehler=meldung(e);}
-   const nr=v.report?projektnummerIn(v.report.auftragsreferenz,f.nr):'';if(nr&&nr!==f.nr){v.fremd=true;v.hinweise.unshift(`Auftragsreferenz nennt Projekt ${nr} – geöffnet ist ${f.nr}.`);}
+   const nr=v.report?projektnummerIn(v.report.auftragsreferenz,f.nr):'';if(nr&&nr!==f.nr){v.fremd=true;v.hinweise=v.hinweise.filter(h=>!/^Auftragsreferenz „.*“ passt möglicherweise nicht/.test(h));v.hinweise.unshift(`Auftragsreferenz nennt Projekt ${nr} – geöffnet ist ${f.nr}.`);}
    // Gleichnamige Dateien: identisch → liegt schon da; abweichend → ganze Gruppe unter „Name (2)“, damit XML und PDF zusammenbleiben.
    let konflikt=false,alleDa=true;
    for(const d of dateien){const da=labor?await fileInfo(labor,d.name):null;if(!da){alleDa=false;continue;}if(!await gleich(da,d)){konflikt=true;alleDa=false;}}
@@ -548,7 +550,7 @@ function zeigeVorschau(f:ProjectFolder,vorschau:Vorschau[],uebrig:number){
  $('import-liste').innerHTML=vorschau.map((v,i)=>{const r=v.report,moeglich=!v.fehler&&!v.schonDa&&v.ziel.size>0;
   return `<label class="import-eintrag${moeglich?'':' aus'}"><input type="checkbox" data-i="${i}"${moeglich&&!v.fremd?' checked':''}${moeglich?'':' disabled'}>
    <span><b>${esc(r?.bericht||v.dateien.map(x=>x.name).join(' + '))}</b>${r?.vorlaeufig?' <span class="badge vorl">vorläufig</span>':''}
-   <small>${esc(v.dateien.map(x=>x.name).join(' + '))}${r?` · ${r.rows.length} Proben${r.auftragsreferenz?` · Auftragsreferenz „${esc(r.auftragsreferenz)}“`:''}${r.rows.some(x=>x.werte?.length)?'':' · ohne Messwerte'}`:''}</small>
+   <small>${esc(v.dateien.map(x=>x.name).join(' + '))}${r?` · ${r.rows.length} ${r.rows.length===1?'Probe':'Proben'}${r.auftragsreferenz?` · Auftragsreferenz „${esc(r.auftragsreferenz)}“`:''}${r.rows.some(x=>x.werte?.length)?'':' · ohne Messwerte'}`:''}</small>
    ${v.fehler?`<small class="fehler-text">Nicht lesbar: ${esc(v.fehler)}</small>`:v.schonDa?'<small>Liegt schon unverändert im Ordner.</small>':''}
    ${v.hinweise.length?`<ul>${v.hinweise.map(h=>`<li>${esc(h)}</li>`).join('')}</ul>`:''}</span></label>`;}).join('')+(uebrig?`<p class="muted klein">${uebrig} Datei${uebrig===1?'':'en'} ohne .xml/.pdf übersprungen.</p>`:'');
  const ok=$<HTMLButtonElement>('import-ok'),pruefen=()=>{ok.disabled=!d.querySelector('input[data-i]:checked');};pruefen();
