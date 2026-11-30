@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.7.1 · 30.11.2026 – Kleinigkeiten aus dem Durchklicken (Spektron-Sweep)
+- **„⚠ … Hinweise“ in „Nach Stelle“:** `hinweiseZeigen` klappte nur die Schlüssel der Ansicht „Je Probenart“ auf; in der Standardansicht „Nach Stelle“ (Schlüssel `M|…`) passierte beim Klick nichts. Jetzt werden beide gesetzt.
+- **Projekt aus der Projektzentrale fehlt im Archivordner:** deutscher Satz („gibt es … nicht (mehr) – vielleicht umbenannt oder verschoben“) statt der englischen Browsermeldung „A requested file or directory could not be found …“.
+- **Import-Dialog:** „1 Probe“ statt „1 Proben“; nennt die Auftragsreferenz ein anderes Projekt, entfällt der doppelte Hinweis „… passt möglicherweise nicht zur Gutachtennummer“.
+- **Nicht lesbare XML:** „Bitte die XML-Datei des Prüfberichts erneut herunterladen – eine PDF allein liefert keine Werte.“ statt „… PDF-Bericht importieren oder Proben manuell eingeben“ (beides liefert in ResultKit keine Werte).
+- **Hinweis „Probenahmedatum“:** Daten deutsch („LabelKit 24.11.2026, Bericht … 08.10.2026“) statt „2026-11-24“.
+- **Detail einer offenen Probe:** Zeile „Probenahme“ statt „Labor-Nr. · Probenahme“, solange es keine Labor-Nr. gibt.
+- **„1.790“ an einem Hauptwert** (Σ16 EPA-PAK, Chlorid, Asbest): ResultKit bewertet solche Zahlen weiter nicht (Tausenderpunkt oder Komma?), sagt es jetzt aber als Hinweis an der Probe: „… Zahl nicht eindeutig (Tausenderpunkt oder Komma?) – nicht bewertet, bitte im PDF prüfen.“ Die Zahlenregel (`labNumber`, wie PlanKit) bleibt unverändert.
+- **Druckseite:** Fuß „… keine gutachterliche Bewertung“ statt „keine Bewertung“ (die Zellen sind nach Skala eingefärbt).
+- **Vorläufiger Bericht beim Import:** Hinweis kürzer, ohne „Ergebniskarte, Raumbuch und Anlagen“.
+- Version 2.7.1 (`APP_VERSION`, `package.json`); Tests: Versionszeile in `tests/browser.mjs` und `tests/auftrag-browser.mjs`, Fußtext in `tests/druck-browser.mjs`, neuer Fall „mehrdeutige Zahl“ in `tests/ergebnisse.mjs`.
+
 ## 2.7.0 · 27.11.2026 – Laboraufträge aus LabelKit übernehmen (Plan resultkit-nachauftrag-plan.md, R1–R8)
 - **R1/R7 – Datenformat:** einziges neues Feld `auftrag.proben[].auftrag` in `_Ergebnisse.json` (Kennung „a1“, „a2“ … aus LabelKit 5.5.0), nur wenn sie gilt. `version` bleibt 1 (alle Leser prüfen `version === 1`); kein Feld am Bericht, keine Liste der Aufträge, kein Datum. Aufträge je Prüfbericht werden aus seinen Proben gerechnet. Lesart als Kommentar an `ErgebnisDatei`. Ein Projekt mit einem Auftrag: Datei bis auf `uebernommen`/`app.version` gleich wie mit 2.6.1 (Test).
 - **R2 – Regel nachgerechnet:** `auftraegeAusLabelKit` (`src/labelkit.ts`, Block LABORAUFTRAG) rechnet wie LabelKit `auftraegeAnwenden`/`auftraegePruefen`/`auftragMerkmalGilt`/`auftragVon`: Merkmal nur mit fester Nummer (`nrFest`/`storniert`) und Nummer in der Liste; fehlt die Liste, aus den Merkmalen neu aufgebaut (Hinweis „Liste der Laboraufträge fehlt … einmal öffnen und speichern“, keine Sperre). Ungültiges Merkmal → Probe ist neu, Hinweis „P22: Merkmal „Auftrag 2“ aus LabelKit gilt nicht …“. Neuer Test `tests/auftrag-labelkit.mjs` gegen LabelKits echte Funktionen (CI klont `labelkit` daneben, Pflicht).

@@ -58,7 +58,7 @@ export function parseLabXML(text:string,quelle=''):LabReport{
  if(text.length>10*1024*1024)throw Error('XML zu groß (maximal 10 MB).');
  if(/<!DOCTYPE|<!ENTITY/i.test(text))throw Error('XML mit Dokumenttyp/Entitäten wird nicht unterstützt. Bitte den PDF-Bericht verwenden.');
  const doc=new DOMParser().parseFromString(text,'application/xml'),root=doc.documentElement;
- if(doc.getElementsByTagNameNS('*','parsererror').length||root.localName!=='AnalyticalReport')throw Error('Keine unterstützte Eurofins-XML. Bitte den PDF-Bericht importieren oder Proben manuell eingeben.');
+ if(doc.getElementsByTagNameNS('*','parsererror').length||root.localName!=='AnalyticalReport')throw Error('Keine unterstützte Eurofins-XML. Bitte die XML-Datei des Prüfberichts erneut herunterladen – eine PDF allein liefert keine Werte.');
  const report=blankReport(quelle);report.bericht=tidy(root.getAttribute('AnalyticalReportCode')||'');report.labor='Eurofins';if(root.getAttribute('IsPreliminaryReport')==='true')report.vorlaeufig=true;
  {const unterschrift=berlinDate(value(root,'SignatureOn')),ende=berlinDate((value(root,'ProcessingTo').split(' ')[0]||''));const d=unterschrift||ende;if(d)report.datum=d;}
  const batches=child(root,'Batches');if(!batches)throw Error('Eurofins-XML enthält keine Batches. Bitte den PDF-Bericht verwenden.');
@@ -143,7 +143,7 @@ export function pruefHinweise(report:LabReport){
  return warnings;
 }
 export function reportWarnings(report:LabReport,p?:{report?:string}){
- const warnings=[...report.warnings];if(report.vorlaeufig)warnings.push(`Vorläufiger Prüfbericht${report.bericht?` ${report.bericht}`:''}: Die Werte können sich mit dem endgültigen Bericht noch ändern. Sie werden in Ergebniskarte, Raumbuch und Anlagen als vorläufig gekennzeichnet.`);warnings.push(...pruefHinweise(report));
+ const warnings=[...report.warnings];if(report.vorlaeufig)warnings.push(`Vorläufiger Prüfbericht${report.bericht?` ${report.bericht}`:''}: Die Werte können sich mit dem endgültigen Bericht noch ändern.`);warnings.push(...pruefHinweise(report));
  const eigene=p?.report?projektnummerIn(p.report):'';if(p?.report&&report.auftragsreferenz&&eigene!==projektnummerIn(report.auftragsreferenz,eigene)&&p.report!==report.auftragsreferenz)warnings.push(`Auftragsreferenz „${report.auftragsreferenz}“ passt möglicherweise nicht zur Gutachtennummer „${p.report}“.`);
  return [...new Set(warnings)];
 }
