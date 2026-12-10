@@ -249,7 +249,9 @@ try{
   assert.match(text,/zwischen 7,5 und 14 µg\/m²/,'Σ16 von P2 und P1 aus den endgültigen Berichten');
   assert.match(text,/14 µg\/m² in Probe 1 \(EG Küche\)/,'Probennummer und Stelle wie in LabelKit');
   assert.match(text,/Bei Probe 3 war keine der untersuchten PAK-Einzelverbindungen/,'P3 alles unter BG');
-  assert.match(text,/Anlage 1: Prüfbericht Nr\. AR-9-02.*Anlage 2: Prüfbericht Nr\. AR-9-03/,'Anlagen: die geltenden Prüfberichte');
+  // BerichtKit ab 1.31.0 (DIN 5008): Anlagenverzeichnis ohne Nummern – „Prüfbericht, Nr.:“ ⇥ Nr. (Labor), weitere darunter ohne Wiederholung
+  assert.match(text,/Anlagen Prüfbericht, Nr\.: AR-9-02 .*AR-9-03/,'Anlagen: die geltenden Prüfberichte');
+  assert.doesNotMatch(text,/Anlage \d/,'keine Anlagen-Nummern mehr (BerichtKit 1.31.0)');
   assert.doesNotMatch(text,/AR-9-01/,'der ersetzte vorläufige Bericht kommt nicht in den Bericht');
   assert.doesNotMatch(text,/\b12 µg\/m²/,'kein vorläufiger Σ16-Wert von P1');
   const z=JSON.parse(await lies(br,'_Spektron/BerichtKit/_BerichtKit.json'));
