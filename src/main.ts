@@ -267,7 +267,8 @@ function mtStandText(s:Scan){
 }
 function renderMitteilungen(s:Scan){
  const el=$('mt-block'),b=geltend(s);
- if(!s.ms.length||!b.length){el.hidden=true;el.innerHTML='';if(!s.ms.length)mtSicht='';return;}
+ // ohne Block auch keine gefilterte Ansicht – sonst blieben Proben versteckt, ohne Knopf zurück zu „Alle“ (Codex-Review #44)
+ if(!s.ms.length||!b.length){el.hidden=true;el.innerHTML='';mtSicht='';return;}
  if(mtSicht&&!s.ms.some(m=>m.id===mtSicht))mtSicht='';
  const z=zuordnungVon(s),za=zuordnungVon(s,true),kennung=kennungVon(s),datei=dateiWahl(s),ids=new Set(s.ms.map(m=>m.id));
  const gruppen=new Map<string,{titel:string;rang:number;zeilen:string[]}>();
