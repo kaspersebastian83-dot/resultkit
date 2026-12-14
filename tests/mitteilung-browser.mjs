@@ -106,11 +106,37 @@ try{
   assert.equal(await wahl('AR-500-2026-000001').inputValue(),'');
   assert.deepEqual(await gruppen(),[['1. Mitteilung',AR1],['2. Mitteilung',AR2,AR3,AR4]]);
  });
+ await check('zwei Fassungen gelten nebeneinander (-01 mit eigenen Werten, -02 nur P17) → beide in der Mitteilung, Ansicht behält P14–P16 (Codex #44)',async()=>{
+  const AR2b='AR-500-2026-000002-02';
+  await schreibe(`Laborergebnisse/${AR2b}.xml`,labXML([{...probe(17),lines:[{p:SUM,r:'25',u:U}]}],{code:AR2b}));await pause();
+  await einlesen(AR2b);
+  assert.deepEqual(await gruppen(),[['1. Mitteilung',AR1],['2. Mitteilung',AR2,AR2b,AR3,AR4]]);
+  await block.locator('[data-mtsicht="m2"]').click();await pause(100);
+  // Wert aus -01 (P14: 16, P16: 18) und aus -02 (P17: 25) – nicht nur die Zeile der LabelKit-Probe ohne Wert
+  const zeile=nr=>page.locator('#u-tabellen tr.u-zeile',{has:page.getByRole('button',{name:nr,exact:true})}).first().textContent();
+  assert.match(await zeile('P14'),/(?<!\d)16(?!\d)/);assert.match(await zeile('P16'),/(?<!\d)18(?!\d)/);assert.match(await zeile('P17'),/(?<!\d)25(?!\d)/);
+  await block.locator('[data-mtsicht=""]').click();await pause(100);
+ });
  await check('eine Mitteilung in _Projekt.json: kein Block, keine Zeile in „Jetzt dran“ – wie bis 2.7',async()=>{
   await schreibe('_Projekt.json',PJ(1));await pause();
   await einlesen(AR4);
   assert.equal(await block.isHidden(),true);
   assert.equal(await jetzt.locator('.jetzt-mt').count(),0);
+ });
+ await check('ein Laborauftrag (keine Kennung): alles in der 1. Mitteilung, auch eine Labor-Probe ohne Probennummer (Codex #44)',async()=>{
+  const AR5='AR-500-2026-000005-01',ohne=JSON.parse(lkDatei);
+  for(const k of ['proben','chloridProben'])for(const x of ohne[k]){delete x.auftrag;}
+  delete ohne.weitereAuftraege;delete ohne.auftragZaehler;delete ohne.auftrag1;
+  await schreibe('Laboraufträge/99.9001_Daten.json',JSON.stringify(ohne));await schreibe('_Projekt.json',PJ(2));
+  await schreibe(`Laborergebnisse/${AR5}.xml`,labXML([{...probe(2),label:'',ref:'Rückstellprobe Keller',labNr:'999-2099-00000099'}],{code:AR5}));await pause();
+  await einlesen(AR5);
+  const g=await gruppen();
+  // die Nachanalyse bleibt von Hand in der 2. Mitteilung; alles andere ohne Kennung in der 1. – auch der Bericht nur mit einer Probe ohne Nummer
+  assert.deepEqual(g,[['1. Mitteilung',AR1,AR2,'AR-500-2026-000002-02',AR3,AR5],['2. Mitteilung',AR4]]);
+  assert.match(await block.locator('tr',{has:page.locator('select[data-mtwahl="g:AR-500-2026-000005"]')}).textContent(),/Rückstellprobe Keller/);
+  await block.locator('[data-mtsicht="m1"]').click();await pause(100);
+  assert.match(await page.locator('#u-tabellen').textContent(),/Rückstellprobe Keller/,'Ansicht 1. Mitteilung zeigt sie');
+  await block.locator('[data-mtsicht=""]').click();await pause(100);
  });
  assert.deepEqual(fehler,[],'keine Fehler in der Konsole');
 }finally{await browser.close();await server.close();}

@@ -215,16 +215,25 @@ const wahlLokal=new Map<string,string>();
 let mtSicht='';
 /** Schlüssel eines Berichts über seine Fassungen (AR-…-01 und -02 gleich), ohne Nummer die Datei. */
 const berichtKey=(b:{bericht:string;labor:string;sources:{xml?:string;pdf?:string}})=>b.bericht?`g:${berichtsFassung(b.bericht,b.labor).grund}`:`d:${(b.sources.xml||b.sources.pdf||'').normalize('NFC').toLowerCase()}`;
+/** Ein geltender Bericht in der Rechnung: je Fassung getrennt (AR-…-01 und -02 können beide gelten, wenn -01 noch eigene Werte hat –
+ *  Codex-Review #44); die Wahl von Hand gilt für alle Fassungen (berichtKey). */
+const eintragKey=(b:{bericht:string;labor:string;sources:{xml?:string;pdf?:string}})=>`${berichtKey(b)}|${(b.sources.xml||b.sources.pdf||'').normalize('NFC').toLowerCase()}`;
+/** Kennung einer Probe in der Rechnung: Probennummer, ohne sie (Labor-Probe, die keiner LabelKit-Probe zugeordnet ist) die Referenz –
+ *  so zählt sie wie in BerichtKit mit (ein Auftrag: 1. Mitteilung; mit Aufträgen ohne Mitteilung; von Hand mit dem Bericht). Codex-Review #44 */
+const probeId=(p:{label:string;ref?:string;labNr?:string})=>p.label?p.label.toUpperCase():`#${String(p.ref||p.labNr||'?').trim().toUpperCase()}`;
 function dateiWahl(s:Scan){const m=new Map<string,string>();for(const b of s.vorhanden?.berichte||[])if(b&&typeof b.mitteilung==='string'&&b.mitteilung.trim())m.set(berichtKey(b),b.mitteilung.trim());return m;}
 const wahlVon=(s:Scan,key:string,datei=dateiWahl(s))=>wahlLokal.has(key)?wahlLokal.get(key)!:datei.get(key)||'';
 const geltend=(s:Scan)=>s.u.berichte.filter(b=>!b.ersetztDurch&&!b.fremdProjekt);
 /** Proben eines Berichts wie in „_Ergebnisse.json“: mit Werten (Bericht ohne Messwerte: alle), ohne in LabelKit stornierte. */
-function berichtLabels(s:Scan,b:Bericht){const st=new Set(s.u.storniert.map(x=>x.toUpperCase()));return b.proben.filter(p=>(b.ohneWerte||p.werte?.length)&&p.label&&!st.has(p.label.toUpperCase())).map(p=>p.label);}
+function berichtProben(s:Scan,b:Bericht){const st=new Set(s.u.storniert.map(x=>x.toUpperCase()));return b.proben.filter(p=>(b.ohneWerte||p.werte?.length)&&!(p.label&&st.has(p.label.toUpperCase())));}
+const berichtLabels=(s:Scan,b:Bericht)=>berichtProben(s,b).map(probeId);
+/** Zum Zeigen: Probennummer, ohne sie die Referenz des Labors */
+const berichtAnzeige=(s:Scan,b:Bericht)=>berichtProben(s,b).map(p=>p.label||p.ref||p.labNr||'?');
 const kennungVon=(s:Scan)=>new Map(s.u.auftraege.length?(s.auftrag?.rows||[]).filter(r=>r.label&&r.auftrag).map(r=>[r.label.toUpperCase(),r.auftrag!]):[]);
 function zuordnungVon(s:Scan,ohneHand=false):Zuordnung{
  const datei=dateiWahl(s);
  return zuordnen({ms:s.ms,kennung:kennungVon(s),proben:(s.auftrag?.rows||[]).map(r=>r.label).filter(Boolean),
-  berichte:geltend(s).map(b=>({key:berichtKey(b),labels:berichtLabels(s,b),hand:ohneHand?'':wahlVon(s,berichtKey(b),datei)}))});
+  berichte:geltend(s).map(b=>({key:eintragKey(b),labels:berichtLabels(s,b),hand:ohneHand?'':wahlVon(s,berichtKey(b),datei)}))});
 }
 /** Von Hand geändert seit der Übernahme (nur Berichte, die es gibt). */
 function zuordnungGeaendert(s:Scan){const d=dateiWahl(s);return s.ms.length>0&&geltend(s).some(b=>{const k=berichtKey(b);return wahlLokal.has(k)&&wahlLokal.get(k)!==(d.get(k)||'');});}
@@ -237,10 +246,11 @@ function sichtScan(s:Scan):Scan{
  const wahl=JSON.stringify([...wahlLokal]);if(sichtCache&&sichtCache.s===s&&sichtCache.sicht===mtSicht&&sichtCache.wahl===wahl)return sichtCache.v;
  const z=zuordnungVon(s),proben=z.probenVon(mtSicht);
  const auftrag=s.auftrag?{...s.auftrag,rows:s.auftrag.rows.filter(r=>proben.has(r.label.toUpperCase()))}:null;
- const eingaenge=s.eingaenge.flatMap(e=>{const key=berichtKey(e.report),ziel=z.berichte.get(key);if(!ziel)return [];
+ const eingaenge=s.eingaenge.flatMap(e=>{const g=berichtKey(e.report)+'|';let key=eintragKey(e.report);if(!z.berichte.has(key))key=[...z.berichte.keys()].find(k=>k.startsWith(g))||key;
+  const ziel=z.berichte.get(key);if(!ziel)return [];
   if(ziel.hand)return ziel.hand===mtSicht?[e]:[];
   const nur=new Set(z.berichtProben(key,mtSicht));if(!nur.size)return [];
-  const rows=e.report.rows.filter(r=>r.label&&nur.has(r.label.toUpperCase()));return rows.length?[{...e,report:{...e.report,rows}}]:[];});
+  const rows=e.report.rows.filter(r=>nur.has(probeId(r)));return rows.length?[{...e,report:{...e.report,rows}}]:[];});
  const v={...s,auftrag,eingaenge,u:uebersicht(folder.nr,auftrag,eingaenge)};sichtCache={s,sicht:mtSicht,wahl,v};return v;
 }
 /** „P1–P8, P14“ */
@@ -252,7 +262,7 @@ function probenKurz(labels:string[]){
 /** Satz für „Jetzt dran“: „1. Mitteilung: AR-…-01 · 2. Mitteilung: AR-…-02, AR-…-03“ */
 function mtStandText(s:Scan){
  if(!s.ms.length)return '';const z=zuordnungVon(s),je=new Map<string,string[]>(),ohne:string[]=[];
- for(const b of geltend(s)){const ziel=z.berichte.get(berichtKey(b));const name=b.bericht||b.sources.xml||b.sources.pdf||'';if(!ziel?.ziele.length){ohne.push(name);continue;}for(const id of ziel.ziele){if(!je.has(id))je.set(id,[]);je.get(id)!.push(name);}}
+ for(const b of geltend(s)){const ziel=z.berichte.get(eintragKey(b));const name=b.bericht||b.sources.xml||b.sources.pdf||'';if(!ziel?.ziele.length){ohne.push(name);continue;}for(const id of ziel.ziele){if(!je.has(id))je.set(id,[]);je.get(id)!.push(name);}}
  return [...s.ms.filter(m=>je.has(m.id)).map(m=>`${m.nr}. Mitteilung: ${je.get(m.id)!.join(', ')}`),...(ohne.length?[`keiner Mitteilung zugeordnet: ${ohne.join(', ')}`]:[])].join(' · ');
 }
 function renderMitteilungen(s:Scan){
@@ -263,13 +273,13 @@ function renderMitteilungen(s:Scan){
  const gruppen=new Map<string,{titel:string;rang:number;zeilen:string[]}>();
  const rang=(ziele:string[])=>ziele.length?Math.min(...ziele.map(id=>s.ms.find(m=>m.id===id)?.nr??999))+(ziele.length>1?0.5:0):1e6;
  for(const x of [...b].sort((p,q)=>(p.bericht||'').localeCompare(q.bericht||'','de',{numeric:true}))){
-  const key=berichtKey(x),ziel=z.berichte.get(key)!,auto=za.berichte.get(key)!,w=wahlVon(s,key,datei),name=x.bericht||x.sources.xml||x.sources.pdf||'ohne Nummer';
+  const key=berichtKey(x),ziel=z.berichte.get(eintragKey(x))!,auto=za.berichte.get(eintragKey(x))!,w=wahlVon(s,key,datei),name=x.bericht||x.sources.xml||x.sources.pdf||'ohne Nummer';
   const gk=ziel.ziele.join('+'),titel=!ziel.ziele.length?'Keiner Mitteilung zugeordnet':ziel.ziele.length>1?`${ziel.ziele.map(id=>mtName(s.ms,id)).join(' und ')} (je nach Probe)`:mtName(s.ms,ziel.ziele[0]);
   if(!gruppen.has(gk))gruppen.set(gk,{titel,rang:rang(ziel.ziele),zeilen:[]});
   const ungueltig=w&&!ids.has(w);
   const optionen=`<option value=""${!w?' selected':''}>automatisch: ${esc(autoText(auto,s.ms,s.u.auftraege,kennung,z.mehrere))}</option>${s.ms.map(m=>`<option value="${esc(m.id)}"${w===m.id?' selected':''}>${m.nr}. Mitteilung</option>`).join('')}${ungueltig?`<option value="${esc(w)}" selected>Mitteilung „${esc(w)}“ (gibt es nicht mehr)</option>`:''}`;
   const marke=[w&&!ungueltig?'<small class="mt-marke">von Hand</small>':'',ungueltig?'<small class="mt-marke warn">Mitteilung gibt es nicht mehr – zählt nicht</small>':'',wahlLokal.has(key)&&wahlLokal.get(key)!==(datei.get(key)||'')?'<small class="mt-marke neu">noch nicht übernommen</small>':''].join('');
-  gruppen.get(gk)!.zeilen.push(`<tr><th scope="row">${esc(name)}${x.datum?` <small class="muted">${esc(datum(x.datum))}</small>`:''}</th><td>${esc(probenKurz(berichtLabels(s,x)))}</td>
+  gruppen.get(gk)!.zeilen.push(`<tr><th scope="row">${esc(name)}${x.datum?` <small class="muted">${esc(datum(x.datum))}</small>`:''}</th><td>${esc(probenKurz(berichtAnzeige(s,x)))}</td>
    <td><select data-mtwahl="${esc(key)}" aria-label="${esc(`Prüfbericht ${name} gehört zu`)}"${beschaeftigt?' disabled':''}>${optionen}</select>${marke}</td></tr>`);
  }
  const knopf=(id:string,text:string)=>`<button type="button" data-mtsicht="${esc(id)}" aria-pressed="${mtSicht===id}">${esc(text)}</button>`;
