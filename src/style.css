@@ -213,3 +213,20 @@ tr.u-detail>td{background:var(--panel2);padding:2px 12px 14px 28px}
 .m-tabelle tbody tr.cur>th{box-shadow:inset 3px 0 0 var(--accent)}
 .m-leer{color:var(--muted)}
 .m-det-titel{font-size:12px;margin:12px 0 0;color:var(--accent-2);text-transform:uppercase;letter-spacing:.05em}
+/* ab 2.8.0: Prüfberichte je Mitteilung (nur bei mindestens zwei Mitteilungen in der Projektzentrale) */
+.mt-block{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 14px;display:grid;gap:8px}
+.mt-kopf{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.mt-kopf h2{margin:0;font-size:16px}
+.mt-sicht{display:inline-flex;flex-wrap:wrap;gap:6px}
+.mt-sicht button{min-height:34px;padding:5px 12px;font-size:13px;border-radius:999px;font-weight:600}
+.mt-sicht button[aria-pressed=true]{background:var(--sp-app-dunkel,var(--accent));border-color:var(--sp-app-dunkel,var(--accent));color:#fff}
+.mt-bk{margin-left:auto;font-weight:600;color:var(--accent)}
+.mt-tabelle{width:100%;border-collapse:collapse;font-size:13px}
+.mt-tabelle th,.mt-tabelle td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.mt-tabelle thead th{font-size:12px;color:var(--muted);font-weight:600}
+.mt-tabelle tr.mt-gruppe th{background:var(--focus);color:var(--accent-2);font-size:13px;padding:5px 8px}
+.mt-tabelle select{font:inherit;font-size:13px;min-height:32px;max-width:100%;border:1px solid var(--line2);border-radius:7px;padding:3px 6px;background:var(--panel)}
+.mt-marke{display:inline-block;margin-left:8px;font-size:11px;font-weight:600;color:var(--accent-2);background:var(--focus);border-radius:999px;padding:1px 8px}
+.mt-marke.neu{background:#fff3cd;color:#7a5600}
+.mt-marke.warn{background:#fde2e0;color:#a3271d}
+.jetzt-mt{margin:2px 0 0;font-size:13px;color:var(--text)}

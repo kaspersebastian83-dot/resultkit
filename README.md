@@ -40,6 +40,8 @@ PlanKit, FotoKit und die Projektzentrale lesen nur diese Datei. Die vorige Über
   - Zwei Prüfberichte für dieselben Proben: Die Proben zählen als „strittig“, nicht als Ergebnis, „vollständig“ ist nein, die Sperre bleibt. Gehören sie zu einem früheren Auftrag als der Rest des Berichts („doppelt beim Labor“), rät ResultKit nicht zum Herausnehmen einer Datei, sondern: „Bitte mit dem Labor klären, welcher Bericht … gilt“.
   - **Versionssperre:** Stammt `_Ergebnisse.json` von einer neueren ResultKit-Fassung (`app.version`, oder ein neueres Format), kann man ansehen, aber nicht übernehmen („bitte die Seite neu laden“).
 
+- **Prüfberichte je Mitteilung (ab 2.8, Rückmeldung 09.12.2026):** Ab zwei Mitteilungen in `_Projekt.json` (`weitereMitteilungen`, angelegt in der Projektzentrale) gliedert der Block „Prüfberichte je Mitteilung“ die geltenden Berichte nach Mitteilung – automatisch nach dem Laborauftrag ihrer Proben (ohne Aufträge: 1. Mitteilung). Je Bericht lässt sich die Mitteilung von Hand wählen; „Ergebnisse übernehmen“ speichert sie. Die Ansicht je Mitteilung filtert nur die Anzeige und verlinkt BerichtKit mit `&mitteilung=`. Regel MITTEILUNG-JE-BERICHT v1 in `src/mitteilung.ts`, gleich in BerichtKit und Projektzentrale; `tests/mitteilung-berichtkit.mjs` vergleicht mit BerichtKits echtem Code.
+
 ## `_Ergebnisse.json` (Format `spektron-ergebnisse`, Version 1)
 
 `projekt` (Nummer), `uebernommen` (ISO-Zeit), `app`, `vollstaendig`, `stand`/`dateien` (Dateistand der Übernahme), `auftrag` (Proben aus LabelKit),
@@ -47,6 +49,8 @@ PlanKit, FotoKit und die Projektzentrale lesen nur diese Datei. Die vorige Über
 `ersetzt`, `offen`, `hinweise`, ab 2.6 `storniertMitWert` (optional: in LabelKit stornierte Proben, für die ein geltender Prüfbericht Messwerte hat – liest BelegKit; Leser müssen ohne das Feld arbeiten, fehlt es, ist es unbekannt). Lesen: `liesErgebnisDatei` in `src/ergebnisse.ts`.
 
 Ab 2.7 (optional, `version` bleibt 1): `auftrag.proben[].auftrag` – Kennung des Laborauftrags aus LabelKit, nur wenn sie nach LabelKits Regel gilt. Kein Feld am Bericht, keine Liste der Aufträge, kein Datum. **Lesart:** keine Kennung irgendwo → ein Auftrag (wie bisher); sonst ist eine Probe ohne Kennung neu (noch nicht beim Labor); ein Prüfbericht gehört zu den Aufträgen seiner Proben (gerechnet, nicht gespeichert). Ein Projekt mit einem Auftrag bekommt das Feld nicht – die Datei ist bis auf `uebernommen` und `app.version` gleich wie mit 2.6.1.
+
+Ab 2.8 (optional, `version` bleibt 1): `berichte[].mitteilung` – Kennung der Mitteilung („m2“), nur wenn jemand den Bericht in ResultKit von Hand einer Mitteilung zugeordnet hat. **Lesart:** Bericht mit gültiger Wahl gehört ganz (mit allen Proben) zu dieser Mitteilung und zu keiner anderen; ohne Wahl wie ab 2.7 nach dem Auftrag. Eine Probe aus LabelKit fällt aus ihrer Mitteilung nur heraus, wenn jeder Bericht, der sie nennt, woanders hin gewählt ist. Eine Kennung, die es in `_Projekt.json` nicht gibt, zählt nicht.
 
 ## Entwicklung
 

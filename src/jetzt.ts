@@ -11,7 +11,8 @@ export interface JetztEingabe {
   /** übernommen vor 1.10: Nachweisgrenze der Asbestwerte fehlt */ohneNwg?:boolean;
   /** übernommen vor 1.13: führt eine in LabelKit stornierte Probe (offen, im Auftrag oder mit Werten) */mitStorniert?:boolean;
   /** übernommen vor 2.2: andere Werte, als die Regel jetzt schreibt (Fassung statt Dateidatum, andere Projekte zählen nicht) */regel?:boolean;
-  /** übernommen vor 2.7: ohne den Laborauftrag je Probe aus LabelKit */ohneAuftrag?:boolean}|null;vorhandenFehler:string;
+  /** übernommen vor 2.7: ohne den Laborauftrag je Probe aus LabelKit */ohneAuftrag?:boolean;
+  /** ab 2.8: Prüfbericht seit der Übernahme von Hand einer anderen Mitteilung zugeordnet (noch nicht übernommen) */zuordnung?:boolean}|null;vorhandenFehler:string;
  /** Versionssperre (ab 2.7.0, R6): vorhandene „_Ergebnisse.json“ stammt von einer neueren Fassung („ResultKit 2.8.0“) – nur ansehen */neuer?:string;
  /** diese Fassung („2.7.0“) – für den Satz der Versionssperre */version?:string;
  /** Konflikt (ab 2.2): verschiedene Berichte mit Werten für dieselben Proben – Übernahme gesperrt. satz (ab 2.7.0): neutraler Text
@@ -49,6 +50,11 @@ export function jetztDran(e:JetztEingabe):Jetzt{
     (e.vorhanden?' PlanKit und FotoKit zeigen noch den Stand der letzten Übernahme.':''),
    haupt:{aktion:'berichte',text:'Prüfberichte zeigen'},neben:IMPORT};}
  if(e.vorhandenFehler)return {...basis,art:'unlesbar',titel:'Ergebnisse erneut übernehmen',text:`„_Ergebnisse.json“ ist nicht lesbar: ${e.vorhandenFehler} Erneut übernehmen schreibt eine neue Datei (die alte bleibt als „_Ergebnisse.vorher.json“).`,haupt:{aktion:'uebernehmen',text:'Erneut übernehmen'},neben:IMPORT};
+ // ab 2.8.0: Zuordnung Prüfbericht → Mitteilung von Hand geändert – gilt für BerichtKit und Projektzentrale erst nach dem Übernehmen
+ if(e.vorhanden&&e.vorhanden.stand===e.stand&&e.vorhanden.zuordnung)
+  return {...basis,art:'geaendert',titel:'Zuordnung geändert – bitte übernehmen',
+   text:'Du hast Prüfberichte einer anderen Mitteilung zugeordnet. BerichtKit und die Projektzentrale sehen das erst nach dem Übernehmen. Werte ändern sich dadurch nicht.',
+   haupt:{aktion:'uebernehmen',text:'Erneut übernehmen'},neben:IMPORT};
  if(e.vorhanden&&e.vorhanden.stand===e.stand&&(e.vorhanden.ohneLage||e.vorhanden.ohneNwg||e.vorhanden.mitStorniert||e.vorhanden.regel||e.vorhanden.ohneAuftrag)){
   const neu=[e.vorhanden.ohneLage?'Oberflächenart und Raum aus LabelKit gehen mit an PlanKit (Balken am Plan, Raumbuch)':'',
    e.vorhanden.ohneNwg?'Asbestwerte tragen die Nachweisgrenze aus dem Prüfbericht (0,001 % / 0,1 % / 1 %)':'',

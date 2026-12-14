@@ -11,7 +11,7 @@ import {Oberflaeche} from './oberflaeche';
 import {skalenAbgleich} from './skalen-archiv.js';
 import {readLabFiles,readLabGroup,reportWarnings,projektnummerIn,type LabReport} from './labreport';
 import {labelkitReport} from './labelkit';
-import {uebersicht,standText,vollstaendig,ergebnisDatei,liesErgebnisDatei,ohneLage,ohneNwg,mitStorniert,regelGeaendert,ohneAuftrag,neuereFassung,konfliktText,standKennung,DATEI,type Uebersicht,type Eingang,type DateiStand,type ErgebnisDatei,type Zeile,type Bericht,type Status} from './ergebnisse';
+import {uebersicht,standText,vollstaendig,ergebnisDatei,berichtsFassung,liesErgebnisDatei,ohneLage,ohneNwg,mitStorniert,regelGeaendert,ohneAuftrag,neuereFassung,konfliktText,standKennung,DATEI,type Uebersicht,type Eingang,type DateiStand,type ErgebnisDatei,type Zeile,type Bericht,type Status} from './ergebnisse';
 import {archiv,permission,findSubdir,fileInfo,listFiles,writeFile,readProjectData,openFolder,projectDirOf,pickFolder,supported,LABOR,AUFTRAEGE,PLAENE,type Dir,type ProjectFolder} from './ordner';
 import {ort,ortZumSchreiben,zweiOrteZeilen,planDatei,labelkitDatei} from './so';
 import {labQualifier,labNumber,rate,scaleFor,scaleKey,fromShared,shortParameter,setNutzung,getNutzung,usageFromNutzung,autoColors,rangeText,ink,farbeSicher,gueltigeSkalen,BELOW_LIMIT,NOT_DETECTED,NOT_DETERMINED,UNRATED} from './bewertung';
@@ -19,8 +19,9 @@ import type {ResultSettings,Scale,Wert} from './model';
 import {uebersichtGruppen,sortiere,wertFuer,matrix,sortiereMatrix,tabelleDaten,alsTSV,stelleText,geschossKopf,SPALTE_TITEL,type UGruppe,type UZeile,type Gruppe,type MZeile,type MSpalte} from './uebersicht';
 import {jetztDran,type Aktion,type Chip,type Knopf} from './jetzt';
 import {druckModell,druckHtml,type DruckKopf,type Bewerte} from './druck';
+import {mitteilungenAus,zuordnen,mtName,autoText,type MtEintrag,type Zuordnung} from './mitteilung';
 
-export const APP_VERSION='2.7.1';
+export const APP_VERSION='2.8.0';
 const VORHER='_Ergebnisse.vorher.json';
 
 // ---- Projektübergabe: #projekt=<Ordnername> (Spektron-Leiste, Projektzentrale); alte ?projekt-Links werden bereinigt ----
@@ -70,6 +71,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
  <div id="projekt" hidden>
   <section id="jetzt" class="jetzt" aria-live="polite" aria-label="Jetzt dran"></section>
   <div id="hinweise"></div>
+  <section id="mt-block" class="mt-block" hidden aria-labelledby="mt-titel"></section>
   <div id="u-kacheln" class="u-kacheln"></div>
   <div id="u-filter" class="u-filter"><span class="u-ansicht" role="group" aria-label="Ansicht"><button type="button" data-ansicht="stelle" title="Eine Zeile je Probenahmestelle – PAK, Chlorid und Asbest derselben Stelle nebeneinander">Nach Stelle</button><button type="button" data-ansicht="art" title="Eine Tabelle je Probenart (wie bisher)">Je Probenart</button></span><span class="u-chips" role="group" aria-label="Filter"><button type="button" data-filter="alle">Alle</button><button type="button" data-filter="auff">Nur auffällige</button><button type="button" data-filter="offen">Nur offene</button></span>
    <span class="u-tipp muted klein" id="u-tipp">Zeile anklicken: alle Parameter, Hinweise und Prüfbericht</span>
@@ -101,7 +103,8 @@ function frage(titel:string,text:string,wahl:string[]):Promise<string>{return ne
  d.onclose=()=>resolve(wahl[0]);d.showModal();});}
 
 // ---- Zustand ----
-interface Scan {auftrag:LabReport|null;auftragDatei:DateiStand|null;auftragFehler:string;eingaenge:Eingang[];fehler:{name:string;text:string}[];dateien:DateiStand[];stand:string;u:Uebersicht;vorhanden:ErgebnisDatei|null;vorhandenText:string|null;vorhandenFehler:string;ohneOrdner:boolean;zweiOrte:string[]}
+/** ms (ab 2.8.0): Mitteilungen aus _Projekt.json (Projektzentrale) – leer bei nur einer Mitteilung oder nicht lesbaren Projektdaten. */
+interface Scan {auftrag:LabReport|null;auftragDatei:DateiStand|null;auftragFehler:string;eingaenge:Eingang[];fehler:{name:string;text:string}[];dateien:DateiStand[];stand:string;u:Uebersicht;vorhanden:ErgebnisDatei|null;vorhandenText:string|null;vorhandenFehler:string;ohneOrdner:boolean;zweiOrte:string[];ms:MtEintrag[]}
 let folder:ProjectFolder|null=null,scan:Scan|null=null,einstellungen:ResultSettings|null=null,laeuft=0,beschaeftigt=false;
 /** Gelesene Berichte je Dateistand – PDFs werden nicht bei jedem Einlesen neu ausgewertet. */
 /** Eine gelesene Gruppe kann (bei XML und PDF gleichen Namens aus verschiedenen Berichten) zwei Berichte ergeben. */
@@ -139,7 +142,8 @@ async function einlesen(f:ProjectFolder):Promise<Scan>{
  const ablage=(await ort(f.dir,'resultkit')).dir;   // _Ergebnisse.json: „Laborergebnisse“ oder künftig „_Spektron/ResultKit“
  if(ablage){try{const file=await fileInfo(ablage,DATEI);if(file){vorhandenText=await file.text();vorhanden=liesErgebnisDatei(vorhandenText);}}catch(e){vorhandenFehler=meldung(e);}}
  const zweiOrte=[...await zweiOrteZeilen(f.dir,['resultkit','labelkit','plankit','projekt']),...(lkZeile?[lkZeile]:[])];   // K1: Dateien an zwei Orten; Audit m1: fremde LabelKit-Datei
- return {auftrag,auftragDatei,auftragFehler,eingaenge,fehler,dateien:alle,stand:standKennung(alle),u:uebersicht(f.nr,auftrag,eingaenge),vorhanden,vorhandenText,vorhandenFehler,ohneOrdner:!labor,zweiOrte};
+ let ms:MtEintrag[]=[];try{ms=mitteilungenAus(await readProjectData(f));}catch{/* Projektdaten nicht lesbar: ohne Trennung wie bis 2.7 */}
+ return {auftrag,auftragDatei,auftragFehler,eingaenge,fehler,dateien:alle,stand:standKennung(alle),u:uebersicht(f.nr,auftrag,eingaenge),vorhanden,vorhandenText,vorhandenFehler,ohneOrdner:!labor,zweiOrte,ms};
 }
 
 /** Bewertungsregel wie in PlanKit/FotoKit: Einstellungen der Ergebniskarte aus dem Probenplan, sonst Nutzung aus _Projekt.json. */
@@ -201,14 +205,102 @@ let rk:Oberflaeche|null=null;
 /** Aufgeklappte Proben der Übersicht (Gruppe|Probe). */
 const aufgeklappt=new Set<string>();
 
+// ---- Prüfberichte je Mitteilung (ab 2.8.0, Rückmeldung 09.12.2026) ----
+// Nur bei mindestens zwei Mitteilungen in der Projektzentrale. Jeder geltende Prüfbericht zeigt, zu welcher Mitteilung er gehört
+// (automatisch nach dem Laborauftrag) – und lässt sich von Hand einer Mitteilung zuordnen. Die Wahl gilt erst nach „Übernehmen“
+// (dann in „_Ergebnisse.json“ berichte[].mitteilung); bis dahin merkt sie sich nur dieses Fenster.
+/** Wahl von Hand in diesem Fenster, noch nicht übernommen: Schlüssel des Berichts → Kennung ('' = automatisch). */
+const wahlLokal=new Map<string,string>();
+/** Übersicht für eine Mitteilung ('' = alle). */
+let mtSicht='';
+/** Schlüssel eines Berichts über seine Fassungen (AR-…-01 und -02 gleich), ohne Nummer die Datei. */
+const berichtKey=(b:{bericht:string;labor:string;sources:{xml?:string;pdf?:string}})=>b.bericht?`g:${berichtsFassung(b.bericht,b.labor).grund}`:`d:${(b.sources.xml||b.sources.pdf||'').normalize('NFC').toLowerCase()}`;
+/** Ein geltender Bericht in der Rechnung: je Fassung getrennt (AR-…-01 und -02 können beide gelten, wenn -01 noch eigene Werte hat –
+ *  Codex-Review #44); die Wahl von Hand gilt für alle Fassungen (berichtKey). */
+const eintragKey=(b:{bericht:string;labor:string;sources:{xml?:string;pdf?:string}})=>`${berichtKey(b)}|${(b.sources.xml||b.sources.pdf||'').normalize('NFC').toLowerCase()}`;
+/** Kennung einer Probe in der Rechnung: Probennummer, ohne sie (Labor-Probe, die keiner LabelKit-Probe zugeordnet ist) die Referenz –
+ *  so zählt sie wie in BerichtKit mit (ein Auftrag: 1. Mitteilung; mit Aufträgen ohne Mitteilung; von Hand mit dem Bericht). Codex-Review #44 */
+const probeId=(p:{label:string;ref?:string;labNr?:string})=>p.label?p.label.toUpperCase():`#${String(p.ref||p.labNr||'?').trim().toUpperCase()}`;
+function dateiWahl(s:Scan){const m=new Map<string,string>();for(const b of s.vorhanden?.berichte||[])if(b&&typeof b.mitteilung==='string'&&b.mitteilung.trim())m.set(berichtKey(b),b.mitteilung.trim());return m;}
+const wahlVon=(s:Scan,key:string,datei=dateiWahl(s))=>wahlLokal.has(key)?wahlLokal.get(key)!:datei.get(key)||'';
+const geltend=(s:Scan)=>s.u.berichte.filter(b=>!b.ersetztDurch&&!b.fremdProjekt);
+/** Proben eines Berichts wie in „_Ergebnisse.json“: mit Werten (Bericht ohne Messwerte: alle), ohne in LabelKit stornierte. */
+function berichtProben(s:Scan,b:Bericht){const st=new Set(s.u.storniert.map(x=>x.toUpperCase()));return b.proben.filter(p=>(b.ohneWerte||p.werte?.length)&&!(p.label&&st.has(p.label.toUpperCase())));}
+const berichtLabels=(s:Scan,b:Bericht)=>berichtProben(s,b).map(probeId);
+/** Zum Zeigen: Probennummer, ohne sie die Referenz des Labors */
+const berichtAnzeige=(s:Scan,b:Bericht)=>berichtProben(s,b).map(p=>p.label||p.ref||p.labNr||'?');
+const kennungVon=(s:Scan)=>new Map(s.u.auftraege.length?(s.auftrag?.rows||[]).filter(r=>r.label&&r.auftrag).map(r=>[r.label.toUpperCase(),r.auftrag!]):[]);
+function zuordnungVon(s:Scan,ohneHand=false):Zuordnung{
+ const datei=dateiWahl(s);
+ return zuordnen({ms:s.ms,kennung:kennungVon(s),proben:(s.auftrag?.rows||[]).map(r=>r.label).filter(Boolean),
+  berichte:geltend(s).map(b=>({key:eintragKey(b),labels:berichtLabels(s,b),hand:ohneHand?'':wahlVon(s,berichtKey(b),datei)}))});
+}
+/** Von Hand geändert seit der Übernahme (nur Berichte, die es gibt). */
+function zuordnungGeaendert(s:Scan){const d=dateiWahl(s);return s.ms.length>0&&geltend(s).some(b=>{const k=berichtKey(b);return wahlLokal.has(k)&&wahlLokal.get(k)!==(d.get(k)||'');});}
+/** Mitteilung je Bericht zum Schreiben: die Wahl (auch eine aus der Datei, wenn die Mitteilungen gerade nicht lesbar sind – nie still verlieren). */
+const wahlZumSchreiben=(s:Scan)=>{const d=dateiWahl(s);return (b:Bericht)=>wahlVon(s,berichtKey(b),d);};
+/** Übersicht nur für die gewählte Mitteilung: dieselbe Prüfung (uebersicht) mit ihren Proben und Berichten – so, wie BerichtKit sie sieht. */
+let sichtCache:{s:Scan;sicht:string;wahl:string;v:Scan}|null=null;
+function sichtScan(s:Scan):Scan{
+ if(!mtSicht||!folder||!s.ms.some(m=>m.id===mtSicht))return s;
+ const wahl=JSON.stringify([...wahlLokal]);if(sichtCache&&sichtCache.s===s&&sichtCache.sicht===mtSicht&&sichtCache.wahl===wahl)return sichtCache.v;
+ const z=zuordnungVon(s),proben=z.probenVon(mtSicht);
+ const auftrag=s.auftrag?{...s.auftrag,rows:s.auftrag.rows.filter(r=>proben.has(r.label.toUpperCase()))}:null;
+ const eingaenge=s.eingaenge.flatMap(e=>{const g=berichtKey(e.report)+'|';let key=eintragKey(e.report);if(!z.berichte.has(key))key=[...z.berichte.keys()].find(k=>k.startsWith(g))||key;
+  const ziel=z.berichte.get(key);if(!ziel)return [];
+  if(ziel.hand)return ziel.hand===mtSicht?[e]:[];
+  const nur=new Set(z.berichtProben(key,mtSicht));if(!nur.size)return [];
+  const rows=e.report.rows.filter(r=>nur.has(probeId(r)));return rows.length?[{...e,report:{...e.report,rows}}]:[];});
+ const v={...s,auftrag,eingaenge,u:uebersicht(folder.nr,auftrag,eingaenge)};sichtCache={s,sicht:mtSicht,wahl,v};return v;
+}
+/** „P1–P8, P14“ */
+function probenKurz(labels:string[]){
+ const nrs=labels.map(l=>/^P(\d+)$/i.exec(l)?.[1]).filter(Boolean).map(Number).sort((a,b)=>a-b),rest=labels.filter(l=>!/^P\d+$/i.test(l)),teile:string[]=[];
+ for(let i=0;i<nrs.length;){let j=i;while(j+1<nrs.length&&nrs[j+1]===nrs[j]+1)j++;teile.push(j>i?`P${nrs[i]}–P${nrs[j]}`:`P${nrs[i]}`);i=j+1;}
+ return [...teile,...rest].join(', ');
+}
+/** Satz für „Jetzt dran“: „1. Mitteilung: AR-…-01 · 2. Mitteilung: AR-…-02, AR-…-03“ */
+function mtStandText(s:Scan){
+ if(!s.ms.length)return '';const z=zuordnungVon(s),je=new Map<string,string[]>(),ohne:string[]=[];
+ for(const b of geltend(s)){const ziel=z.berichte.get(eintragKey(b));const name=b.bericht||b.sources.xml||b.sources.pdf||'';if(!ziel?.ziele.length){ohne.push(name);continue;}for(const id of ziel.ziele){if(!je.has(id))je.set(id,[]);je.get(id)!.push(name);}}
+ return [...s.ms.filter(m=>je.has(m.id)).map(m=>`${m.nr}. Mitteilung: ${je.get(m.id)!.join(', ')}`),...(ohne.length?[`keiner Mitteilung zugeordnet: ${ohne.join(', ')}`]:[])].join(' · ');
+}
+function renderMitteilungen(s:Scan){
+ const el=$('mt-block'),b=geltend(s);
+ // ohne Block auch keine gefilterte Ansicht – sonst blieben Proben versteckt, ohne Knopf zurück zu „Alle“ (Codex-Review #44)
+ if(!s.ms.length||!b.length){el.hidden=true;el.innerHTML='';mtSicht='';return;}
+ if(mtSicht&&!s.ms.some(m=>m.id===mtSicht))mtSicht='';
+ const z=zuordnungVon(s),za=zuordnungVon(s,true),kennung=kennungVon(s),datei=dateiWahl(s),ids=new Set(s.ms.map(m=>m.id));
+ const gruppen=new Map<string,{titel:string;rang:number;zeilen:string[]}>();
+ const rang=(ziele:string[])=>ziele.length?Math.min(...ziele.map(id=>s.ms.find(m=>m.id===id)?.nr??999))+(ziele.length>1?0.5:0):1e6;
+ for(const x of [...b].sort((p,q)=>(p.bericht||'').localeCompare(q.bericht||'','de',{numeric:true}))){
+  const key=berichtKey(x),ziel=z.berichte.get(eintragKey(x))!,auto=za.berichte.get(eintragKey(x))!,w=wahlVon(s,key,datei),name=x.bericht||x.sources.xml||x.sources.pdf||'ohne Nummer';
+  const gk=ziel.ziele.join('+'),titel=!ziel.ziele.length?'Keiner Mitteilung zugeordnet':ziel.ziele.length>1?`${ziel.ziele.map(id=>mtName(s.ms,id)).join(' und ')} (je nach Probe)`:mtName(s.ms,ziel.ziele[0]);
+  if(!gruppen.has(gk))gruppen.set(gk,{titel,rang:rang(ziel.ziele),zeilen:[]});
+  const ungueltig=w&&!ids.has(w);
+  const optionen=`<option value=""${!w?' selected':''}>automatisch: ${esc(autoText(auto,s.ms,s.u.auftraege,kennung,z.mehrere))}</option>${s.ms.map(m=>`<option value="${esc(m.id)}"${w===m.id?' selected':''}>${m.nr}. Mitteilung</option>`).join('')}${ungueltig?`<option value="${esc(w)}" selected>Mitteilung „${esc(w)}“ (gibt es nicht mehr)</option>`:''}`;
+  const marke=[w&&!ungueltig?'<small class="mt-marke">von Hand</small>':'',ungueltig?'<small class="mt-marke warn">Mitteilung gibt es nicht mehr – zählt nicht</small>':'',wahlLokal.has(key)&&wahlLokal.get(key)!==(datei.get(key)||'')?'<small class="mt-marke neu">noch nicht übernommen</small>':''].join('');
+  gruppen.get(gk)!.zeilen.push(`<tr><th scope="row">${esc(name)}${x.datum?` <small class="muted">${esc(datum(x.datum))}</small>`:''}</th><td>${esc(probenKurz(berichtAnzeige(s,x)))}</td>
+   <td><select data-mtwahl="${esc(key)}" aria-label="${esc(`Prüfbericht ${name} gehört zu`)}"${beschaeftigt?' disabled':''}>${optionen}</select>${marke}</td></tr>`);
+ }
+ const knopf=(id:string,text:string)=>`<button type="button" data-mtsicht="${esc(id)}" aria-pressed="${mtSicht===id}">${esc(text)}</button>`;
+ const m=s.ms.find(x=>x.id===mtSicht);
+ const bk=m&&folder?`<a class="mt-bk" href="../berichtkit/#projekt=${encodeURIComponent(folder.name)}&mitteilung=${encodeURIComponent(m.id)}" target="berichtkit" title="BerichtKit mit genau dieser Mitteilung öffnen (eigenes Fenster)">In BerichtKit: ${m.nr}. Mitteilung öffnen →</a>`:'';
+ el.hidden=false;
+ el.innerHTML=`<div class="mt-kopf"><h2 id="mt-titel">Prüfberichte je Mitteilung</h2><span class="mt-sicht" role="group" aria-label="Übersicht zeigen für">${knopf('','Alle')}${s.ms.map(x=>knopf(x.id,`${x.nr}. Mitteilung`)).join('')}</span>${bk}</div>
+  <p class="muted klein">Automatisch nach dem Laborauftrag aus LabelKit und der Zuordnung in der Projektzentrale. Gehört ein Bericht woanders hin (z. B. eine Nachanalyse an Proben einer früheren Runde), hier wählen und übernehmen – BerichtKit und die Projektzentrale folgen der Wahl.</p>
+  <table class="mt-tabelle"><thead><tr><th scope="col">Prüfbericht</th><th scope="col">Proben</th><th scope="col">Gehört zu</th></tr></thead>
+  ${[...gruppen.values()].sort((p,q)=>p.rang-q.rang).map(g=>`<tbody><tr class="mt-gruppe"><th colspan="3" scope="rowgroup">${esc(g.titel)}</th></tr>${g.zeilen.join('')}</tbody>`).join('')}</table>`;
+}
+
 function render(){renderInnen();rk?.nachRender();}
 function renderInnen(){
  const da=!!folder;$('start').hidden=da;$('projekt').hidden=!da;
  for(const id of ['btn-import','btn-neu'])($(id) as HTMLButtonElement).disabled=!da||beschaeftigt;
  const badge=$('projekt-badge');badge.hidden=!folder;if(folder){badge.innerHTML=`<b>${esc(folder.nr)}</b> ${esc(folder.ort)}`;badge.title=`Projektordner „${folder.name}“`;document.title=`${folder.name} · ResultKit`;}else document.title='ResultKit · Laborergebnisse';
  if(!folder)return;
- if(!scan){letzteJetzt=null;$('jetzt').className='jetzt';$('jetzt').innerHTML=`<p class="muted">Projektordner wird eingelesen …</p>`;for(const id of ['hinweise','u-kacheln','u-tabellen','berichte','berichte-kurz','berichte-zahl'])$(id).innerHTML='';$('u-filter').hidden=true;return;}
- renderJetzt(scan);renderHinweise(scan);renderUebersicht(scan);renderBerichte(scan);
+ if(!scan){letzteJetzt=null;$('jetzt').className='jetzt';$('jetzt').innerHTML=`<p class="muted">Projektordner wird eingelesen …</p>`;for(const id of ['hinweise','u-kacheln','u-tabellen','berichte','berichte-kurz','berichte-zahl','mt-block'])$(id).innerHTML='';$('u-filter').hidden=true;$('mt-block').hidden=true;return;}
+ renderJetzt(scan);renderHinweise(scan);renderMitteilungen(scan);renderUebersicht(scan);renderBerichte(scan);
 }
 
 // ---- Jetzt dran: der eine nächste Schritt ----
@@ -216,7 +308,7 @@ function renderJetzt(s:Scan){
  const gueltig=s.u.berichte.filter(b=>!b.ersetztDurch&&!b.ohneWerte&&!b.fremdProjekt).length;
  // Berichte anderer Projekte zählen für „Jetzt dran“ nicht (nur solche im Ordner: wie „noch keine Berichte“)
  const j=jetztDran({proben:s.u.zeilen.length,berichte:s.u.berichte.filter(b=>!b.fremdProjekt).length,gueltig,auftrag:!!s.auftrag,stand:s.stand,
-  vorhanden:s.vorhanden?{stand:s.vorhanden.stand,uebernommen:s.vorhanden.uebernommen,vollstaendig:s.vorhanden.vollstaendig,ohneLage:ohneLage(s.vorhanden,s.auftrag),ohneNwg:ohneNwg(s.vorhanden,s.u),mitStorniert:mitStorniert(s.vorhanden,s.u),regel:regelGeaendert(s.vorhanden,s.u),ohneAuftrag:ohneAuftrag(s.vorhanden,s.auftrag)}:null,vorhandenFehler:s.vorhandenFehler,konflikte:s.u.konflikte,
+  vorhanden:s.vorhanden?{stand:s.vorhanden.stand,uebernommen:s.vorhanden.uebernommen,vollstaendig:s.vorhanden.vollstaendig,ohneLage:ohneLage(s.vorhanden,s.auftrag),ohneNwg:ohneNwg(s.vorhanden,s.u),mitStorniert:mitStorniert(s.vorhanden,s.u),regel:regelGeaendert(s.vorhanden,s.u),ohneAuftrag:ohneAuftrag(s.vorhanden,s.auftrag),zuordnung:zuordnungGeaendert(s)}:null,vorhandenFehler:s.vorhandenFehler,konflikte:s.u.konflikte,
   neuer:neuereFassung(s.vorhandenText,APP_VERSION),version:APP_VERSION,
   hinweise:hinweisZahl(s),importiert:nachImport});
  letzteJetzt=j;
@@ -224,7 +316,7 @@ function renderJetzt(s:Scan){
  const chip=(c:Chip)=>`<button type="button" class="chip ${c.art}" data-aktion="${c.aktion}" title="Proben und Berichte mit Hinweisen aufklappen">${esc(c.text)}</button>`;
  const el=$('jetzt');el.className=`jetzt ${j.art}${j.ok?' ok':''}`;el.dataset.art=j.art;
  el.innerHTML=`<div class="jetzt-text"><span class="eyebrow">${esc(j.eyebrow)} · ${esc(folder!.nr)}</span><h1>${esc(j.titel)}</h1>
-  ${j.stand?`<p class="jetzt-stand">${esc(standText(s.u))}</p>`:''}<p class="muted">${esc(j.text)}</p>${j.chips.length?`<div class="chips">${j.chips.map(chip).join('')}</div>`:''}</div>
+  ${j.stand?`<p class="jetzt-stand">${esc(standText(s.u))}</p>`:''}${j.stand&&s.ms.length?`<p class="jetzt-mt">${esc(mtStandText(s))}</p>`:''}<p class="muted">${esc(j.text)}</p>${j.chips.length?`<div class="chips">${j.chips.map(chip).join('')}</div>`:''}</div>
   <div class="jetzt-knoepfe">${knopf(j.haupt,true)}${knopf(j.neben,false)}</div>`;
  rk?.nachRender();
 }
@@ -270,6 +362,7 @@ const GTITEL:Record<Gruppe,string>={PAK:'PAK',Chlorid:'Chlorid',Asbest:'Asbest',
 /** Zeile der Prüfung zu einer Zeile der Übersicht (gleiche Bezeichnung). */
 function quelleVon(s:Scan,z:UZeile):Zeile|undefined{return s.u.zeilen.find(x=>(x.label||x.ref)===z.label);}
 function renderUebersicht(s:Scan){
+ s=sichtScan(s);   // ab 2.8.0: nur die gewählte Mitteilung
  const gruppen=uebersichtGruppen(s.u.zeilen),nach:'ort'|'nr'=merke('sortierung')==='nr'?'nr':'ort';
  $('u-filter').hidden=!gruppen.length;
  if(!gruppen.length){$('u-kacheln').innerHTML='';$('u-tabellen').innerHTML='';return;}
@@ -446,7 +539,7 @@ async function neuEinlesen(still=false){
 }
 async function oeffnen(dir:Dir){
  let f:ProjectFolder;try{f=await openFolder(dir);}catch(e){fail(e);return;}
- folder=f;scan=null;einstellungen=null;nachImport=null;aufgeklappt.clear();($('berichte-block') as HTMLDetailsElement).open=false;$('ordner-frage').hidden=true;render();PROJEKT_URL.setzen(f.name);
+ folder=f;scan=null;einstellungen=null;nachImport=null;aufgeklappt.clear();wahlLokal.clear();mtSicht='';sichtCache=null;($('berichte-block') as HTMLDetailsElement).open=false;$('ordner-frage').hidden=true;render();PROJEKT_URL.setzen(f.name);
  window.MosaikLeiste?.aktualisieren();
  let nutzung:unknown='';try{nutzung=(await readProjectData(f)).nutzung;}catch{/* ohne Projektdaten */}
  if(folder!==f)return;setNutzung(nutzung);   // inzwischen ein anderes Projekt geöffnet
@@ -507,10 +600,10 @@ async function uebernehmen(){
    if(alt)await writeFile(ablage,VORHER,altText!);
    const jetzt=await fileInfo(ablage,DATEI);
    if((jetzt?await jetzt.text():null)!==vorherText)throw Error('Die Ergebnisse wurden gerade eben an anderer Stelle übernommen – nichts überschrieben.');
-   await writeFile(ablage,DATEI,JSON.stringify(ergebnisDatei(u,frisch.auftrag,frisch.dateien,APP_VERSION),null,1));
+   await writeFile(ablage,DATEI,JSON.stringify(ergebnisDatei(u,frisch.auftrag,frisch.dateien,APP_VERSION,new Date(),wahlZumSchreiben(frisch)),null,1));
   };
   if(navigator.locks)await navigator.locks.request('resultkit:projekt:'+f.name.normalize('NFC'),schreiben);else await schreiben();
-  nachImport=null;toast(`Übernommen: ${standText(u)}. PlanKit und FotoKit verwenden jetzt diesen Stand.`);
+  nachImport=null;wahlLokal.clear();toast(`Übernommen: ${standText(u)}. PlanKit und FotoKit verwenden jetzt diesen Stand.`);
   window.MosaikLeiste?.aktualisieren();
  }catch(e){fail(e);}
  finally{beschaeftigt=false;if(folder===f){render();await neuEinlesen();}}
@@ -606,6 +699,7 @@ window.addEventListener('afterprint',()=>{if(!document.body.classList.contains('
 $('btn-projekt').onclick=$('start-projekt').onclick=()=>void projektWaehlen();
 $('btn-neu').onclick=()=>void neuEinlesen();
 $('projekt').addEventListener('click',e=>{const t=e.target as HTMLElement;
+ const ms=t.closest<HTMLElement>('[data-mtsicht]');if(ms){mtSicht=ms.dataset.mtsicht||'';if(scan){renderMitteilungen(scan);renderUebersicht(scan);}return;}
  const f=t.closest<HTMLElement>('[data-filter]');if(f){filter=f.dataset.filter as Filter;merke('filter',filter);if(scan)renderUebersicht(scan);return;}
  const an=t.closest<HTMLElement>('[data-ansicht]');if(an){ansicht=an.dataset.ansicht==='art'?'art':'stelle';merke('ansicht',ansicht);if(scan)renderUebersicht(scan);return;}
  const so=t.closest<HTMLElement>('[data-msort]');if(so){const sp=so.dataset.msort as MSpalte;msort=msort.s===sp?{s:sp,auf:!msort.auf}:{s:sp,auf:sp==='probe'||sp==='stelle'};   // Werte: zuerst die höchsten
@@ -624,6 +718,10 @@ $('projekt').addEventListener('click',e=>{const t=e.target as HTMLElement;
  const key=tr.dataset.zeile!;if(aufgeklappt.has(key))aufgeklappt.delete(key);else aufgeklappt.add(key);
  renderUebersicht(scan);
  document.querySelector<HTMLButtonElement>(`tr.u-zeile[data-zeile="${CSS.escape(key)}"] .u-auf`)?.focus({preventScroll:true});});
+// ab 2.8.0: Prüfbericht von Hand einer Mitteilung zuordnen – gilt nach „Übernehmen“
+$('mt-block').addEventListener('change',e=>{const sel=(e.target as HTMLElement).closest<HTMLSelectElement>('select[data-mtwahl]');if(!sel||!scan||beschaeftigt)return;
+ wahlLokal.set(sel.dataset.mtwahl!,sel.value);render();
+ document.querySelector<HTMLSelectElement>(`select[data-mtwahl="${CSS.escape(sel.dataset.mtwahl!)}"]`)?.focus({preventScroll:true});});
 // Nach Stelle: markieren mit Maus (auch Ziehen), Tastatur und Kopieren – nur lesen.
 let ziehMarkierung=false;
 $('u-tabellen').addEventListener('mousedown',e=>{const tr=(e.target as HTMLElement).closest<HTMLElement>('tr.m-zeile');if(!tr||e.button>0||(e.target as HTMLElement).closest('.u-auf'))return;
