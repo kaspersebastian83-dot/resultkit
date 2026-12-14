@@ -312,10 +312,14 @@ export const standKennung=(dateien:DateiStand[])=>[...dateien].sort((a,b)=>a.nam
  *     nicht gespeichert; Proben beider Runden → beide Aufträge; ohne Probe mit Kennung → keinem Auftrag zuzuordnen. */
 export interface ErgebnisDatei {format:typeof FORMAT;version:typeof VERSION;projekt:string;uebernommen:string;app:{name:'ResultKit';version:string};
  vollstaendig:boolean;stand:string;dateien:DateiStand[];storniertMitWert?:string[];auftrag:{quelle:string;proben:{label:string;typ?:string;ref:string;desc:string;surface?:LabSample['surface'];raum?:string;auftrag?:string}[]}|null;
- berichte:(LabOrigin&{datum?:string;proben:LabSample[]})[];ersetzt:{bericht:string;durch:string[]}[];offen:string[];hinweise:string[]}
+ berichte:(LabOrigin&{datum?:string;mitteilung?:string;proben:LabSample[]})[];ersetzt:{bericht:string;durch:string[]}[];offen:string[];hinweise:string[]}
 
-/** Inhalt von „_Ergebnisse.json“: nur geltende Werte (ersetzte entfallen), je Bericht mit Herkunft wie in PlanKit. */
-export function ergebnisDatei(u:Uebersicht,auftrag:LabReport|null,dateien:DateiStand[],app:string,jetzt=new Date()):ErgebnisDatei{
+/** berichte[].mitteilung (ab 2.8.0, optional – `version` bleibt 1): Kennung der Mitteilung („m2“) aus der Projektzentrale, der jemand
+ *  diesen Prüfbericht in ResultKit von Hand zugeordnet hat. Fehlt das Feld, gilt die Zuordnung nach dem Laborauftrag wie bis 2.7. Lesart
+ *  für alle Leser (MITTEILUNG-JE-BERICHT v1, src/mitteilung.ts): Bericht mit gültiger Kennung → ganz in diese Mitteilung, in keine andere. */
+/** Inhalt von „_Ergebnisse.json“: nur geltende Werte (ersetzte entfallen), je Bericht mit Herkunft wie in PlanKit.
+ *  wahl (ab 2.8.0): Mitteilung je Bericht, von Hand gewählt ('' = keine Wahl). */
+export function ergebnisDatei(u:Uebersicht,auftrag:LabReport|null,dateien:DateiStand[],app:string,jetzt=new Date(),wahl?:(b:Bericht)=>string):ErgebnisDatei{
  if(u.konflikte?.length)throw Error(konfliktText(u.konflikte));   // K2: nie Werte zweier verschiedener Berichte für dieselbe Probe weitergeben
  // Oberflächenart und Raum kennt nur LabelKit (der Prüfbericht nicht): je Probennummer an die Berichtsproben hängen,
  // damit PlanKit sie auch bei Proben aus dem Prüfbericht übernimmt (Balken am Plan, Raumbuch). Probenart ebenso, falls fehlend.
@@ -324,7 +328,7 @@ export function ergebnisDatei(u:Uebersicht,auftrag:LabReport|null,dateien:DateiS
  const storniert=new Set((u.storniert||[]).map(gross)),istStorniert=(s:LabSample)=>!!s.label&&storniert.has(gross(s.label));
  const ergaenzt=(s:LabSample)=>{const a=s.label?ausAuftrag.get(s.label.toUpperCase()):undefined;if(!a)return {};
   return {...(!s.typ&&a.typ?{typ:a.typ}:{}),...(!s.surface&&a.surface?{surface:a.surface}:{}),...(!s.raum&&a.raum?{raum:a.raum}:{})};};
- const berichte=u.berichte.filter(b=>!b.ersetztDurch&&!b.fremdProjekt).map(b=>({id:b.id,bericht:b.bericht,labor:b.labor,auftragsreferenz:b.auftragsreferenz,...(b.batch?{batch:b.batch}:{}),sources:{...b.sources},...(b.vorlaeufig?{vorlaeufig:true as const}:{}),...(b.datum?{datum:b.datum}:{}),
+ const berichte=u.berichte.filter(b=>!b.ersetztDurch&&!b.fremdProjekt).map(b=>({id:b.id,bericht:b.bericht,labor:b.labor,auftragsreferenz:b.auftragsreferenz,...(b.batch?{batch:b.batch}:{}),sources:{...b.sources},...(b.vorlaeufig?{vorlaeufig:true as const}:{}),...(b.datum?{datum:b.datum}:{}),...(wahl&&wahl(b)?{mitteilung:wahl(b)}:{}),
   proben:b.proben.filter(s=>(!b.ohneWerte?s.werte?.length:true)&&!istStorniert(s)).map(s=>({...s,...ergaenzt(s),reportId:b.id,werte:(s.werte||[]).map(w=>({...w}))}))}));
  return {format:FORMAT,version:VERSION,projekt:u.projekt,uebernommen:jetzt.toISOString(),app:{name:'ResultKit',version:app},vollstaendig:vollstaendig(u),stand:standKennung(dateien),dateien:[...dateien],
   auftrag:auftrag?{quelle:auftrag.quelle,proben:auftrag.rows.map(r=>({label:r.label,...(r.typ?{typ:r.typ}:{}),ref:r.ref,desc:r.desc,...(r.surface?{surface:r.surface}:{}),...(r.raum?{raum:r.raum}:{}),...(r.auftrag?{auftrag:r.auftrag}:{})}))}:null,

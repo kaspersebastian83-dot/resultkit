@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.8.0 · 14.12.2026 – Prüfberichte je Mitteilung (Rückmeldung 09.12.2026, Variante B)
+- **Gliederung:** Hat die Projektzentrale mindestens zwei Mitteilungen angelegt (`_Projekt.json` → `weitereMitteilungen`), zeigt der neue Block „Prüfberichte je Mitteilung“ (`#mt-block`) die geltenden Berichte nach Mitteilung gegliedert, je mit Proben und „Gehört zu“. „Jetzt dran“ nennt eine Zeile „1. Mitteilung: … · 2. Mitteilung: …“. Ohne Mitteilungen bleibt alles wie bis 2.7.
+- **Ansicht je Mitteilung:** Knöpfe „Alle / 1. Mitteilung / 2. Mitteilung …“ filtern die Übersicht (Kacheln, Tabellen) auf die Proben dieser Mitteilung (nur Anzeige); dazu der Link „In BerichtKit: n. Mitteilung öffnen →“ (`../berichtkit/#projekt=…&mitteilung=…`, Fenster `berichtkit`).
+- **Zuordnung von Hand:** Je Prüfbericht „automatisch: nach Auftrag 1 → 1. Mitteilung“ oder eine Mitteilung wählen (z. B. Nachanalyse an Proben einer früheren Runde, Projekt ohne Nachauftrag in LabelKit). Gespeichert wird die Wahl erst mit „Ergebnisse übernehmen“ als `berichte[].mitteilung` („m2“) – nur an Berichten mit Wahl, `version` bleibt 1. Geänderte, noch nicht übernommene Wahl → „Zuordnung geändert – bitte übernehmen“. Werte ändern sich dadurch nie.
+- **Regel MITTEILUNG-JE-BERICHT v1** (`src/mitteilung.ts`), gleich in BerichtKit 1.33.0 (`bericht-mitteilung.js`) und Projektzentrale 1.67.0 (`mitteilungen.js`). Neuer Test `tests/mitteilung-berichtkit.mjs` vergleicht `zuordnen()` mit BerichtKits echtem `filter()` für jede Wahl je Prüfbericht (CI klont `berichtkit` daneben, Pflicht).
+- Tests: `tests/mitteilung.mjs` (Regel, Datei, „Jetzt dran“), `tests/mitteilung-browser.mjs` (Gliederung, Ansicht, Link, Wahl → Datei, neu einlesen, eine Mitteilung); Version in `tests/auftrag-browser.mjs`.
+- Vereinfachung: Die Mitteilungen-Aufträge kommen nur aus `weitereMitteilungen[].auftraege` (nicht aus den festen Listen übergebener Mitteilungen wie in der Projektzentrale); der Zustand einer Mitteilung (übergeben, versandt) wird nicht gezeigt.
+
 ## 2.7.1 · 30.11.2026 – Kleinigkeiten aus dem Durchklicken (Spektron-Sweep)
 - **„⚠ … Hinweise“ in „Nach Stelle“:** `hinweiseZeigen` klappte nur die Schlüssel der Ansicht „Je Probenart“ auf; in der Standardansicht „Nach Stelle“ (Schlüssel `M|…`) passierte beim Klick nichts. Jetzt werden beide gesetzt.
 - **Projekt aus der Projektzentrale fehlt im Archivordner:** deutscher Satz („gibt es … nicht (mehr) – vielleicht umbenannt oder verschoben“) statt der englischen Browsermeldung „A requested file or directory could not be found …“.

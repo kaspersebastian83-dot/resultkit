@@ -39,6 +39,11 @@ jobs:
           ZWEIG: ${{ github.head_ref }}
         # gleichnamiger Zweig in LabelKit, falls es ihn gibt (Änderung in mehreren Repos), sonst main
         run: git clone --quiet --depth 1 --branch "$ZWEIG" https://github.com/kaspersebastian83-dot/labelkit.git ../labelkit 2>/dev/null || git clone --quiet --depth 1 https://github.com/kaspersebastian83-dot/labelkit.git ../labelkit
+      - name: BerichtKit daneben holen (Regel „Mitteilung je Prüfbericht“ gegen BerichtKits echten Code prüfen, ab 2.8.0)
+        env:
+          ZWEIG: ${{ github.head_ref }}
+        # gleichnamiger Zweig in BerichtKit, falls es ihn gibt (Änderung in mehreren Repos), sonst main
+        run: git clone --quiet --depth 1 --branch "$ZWEIG" https://github.com/kaspersebastian83-dot/berichtkit.git ../berichtkit 2>/dev/null || git clone --quiet --depth 1 https://github.com/kaspersebastian83-dot/berichtkit.git ../berichtkit
       - run: node tests/uebernehmen.cjs
       - run: node tests/skalen-archiv.mjs
       - run: node tests/spektron-ordner.cjs
@@ -50,6 +55,9 @@ jobs:
       - run: node tests/auftrag-labelkit.mjs
         env:
           LABELKIT_PFLICHT: '1'
+      - run: node tests/mitteilung-berichtkit.mjs
+        env:
+          BERICHTKIT_PFLICHT: '1'
       - run: pnpm install --frozen-lockfile
       - name: Install Playwright Chromium
         timeout-minutes: 10
