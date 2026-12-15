@@ -89,7 +89,7 @@ try{
   const d=JSON.parse(await lies(ERG));
   assert.deepEqual(d.berichte.map(b=>[b.bericht,b.mitteilung??null]),[[AR1,null],[AR2,null],[AR3,null],[AR4,'m2']]);
   assert.ok(d.berichte.slice(0,3).every(b=>!('mitteilung' in b)),'ohne Wahl kein Feld');
-  assert.equal(d.version,1);assert.equal(d.app.version,'2.8.0');
+  assert.equal(d.version,1);assert.equal(d.app.version,'2.9.0');
   assert.doesNotMatch(await block.textContent(),/noch nicht übernommen/);
   assert.match(await block.textContent(),/von Hand/);
  });

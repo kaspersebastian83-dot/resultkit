@@ -42,6 +42,8 @@ PlanKit, FotoKit und die Projektzentrale lesen nur diese Datei. Die vorige Über
 
 - **Prüfberichte je Mitteilung (ab 2.8, Rückmeldung 09.12.2026):** Ab zwei Mitteilungen in `_Projekt.json` (`weitereMitteilungen`, angelegt in der Projektzentrale) gliedert der Block „Prüfberichte je Mitteilung“ die geltenden Berichte nach Mitteilung – automatisch nach dem Laborauftrag ihrer Proben (ohne Aufträge: 1. Mitteilung). Je Bericht lässt sich die Mitteilung von Hand wählen; „Ergebnisse übernehmen“ speichert sie. Die Ansicht je Mitteilung filtert nur die Anzeige und verlinkt BerichtKit mit `&mitteilung=`. Regel MITTEILUNG-JE-BERICHT v1 in `src/mitteilung.ts`, gleich in BerichtKit und Projektzentrale; `tests/mitteilung-berichtkit.mjs` vergleicht mit BerichtKits echtem Code.
 
+- **Eigene Asbest-Nummern (ab 2.9, LabelKit 5.12.0):** Mit `asbestNummern: "A"` in der LabelKit-Datei heißen Asbestproben `A1`, `A2` … (Laborreferenz „Probe A1“), Aufträge tragen sie in `asbest: […]`. Labels in `_Ergebnisse.json` sind dann `A1` statt `P…`; Leser erkennen beide Vorsilben. Ohne das Feld wie bisher.
+
 ## `_Ergebnisse.json` (Format `spektron-ergebnisse`, Version 1)
 
 `projekt` (Nummer), `uebernommen` (ISO-Zeit), `app`, `vollstaendig`, `stand`/`dateien` (Dateistand der Übernahme), `auftrag` (Proben aus LabelKit),
