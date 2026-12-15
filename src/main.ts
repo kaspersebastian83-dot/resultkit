@@ -21,7 +21,7 @@ import {jetztDran,type Aktion,type Chip,type Knopf} from './jetzt';
 import {druckModell,druckHtml,type DruckKopf,type Bewerte} from './druck';
 import {mitteilungenAus,zuordnen,mtName,autoText,type MtEintrag,type Zuordnung} from './mitteilung';
 
-export const APP_VERSION='2.8.0';
+export const APP_VERSION='2.9.0';
 const VORHER='_Ergebnisse.vorher.json';
 
 // ---- Projektübergabe: #projekt=<Ordnername> (Spektron-Leiste, Projektzentrale); alte ?projekt-Links werden bereinigt ----
@@ -253,10 +253,11 @@ function sichtScan(s:Scan):Scan{
   const rows=e.report.rows.filter(r=>nur.has(probeId(r)));return rows.length?[{...e,report:{...e.report,rows}}]:[];});
  const v={...s,auftrag,eingaenge,u:uebersicht(folder.nr,auftrag,eingaenge)};sichtCache={s,sicht:mtSicht,wahl,v};return v;
 }
-/** „P1–P8, P14“ */
+/** „P1–P8, P14“ – ab 2.9.0 eigene Asbest-Nummern dahinter: „P1–P8, A1–A3“ */
 function probenKurz(labels:string[]){
- const nrs=labels.map(l=>/^P(\d+)$/i.exec(l)?.[1]).filter(Boolean).map(Number).sort((a,b)=>a-b),rest=labels.filter(l=>!/^P\d+$/i.test(l)),teile:string[]=[];
- for(let i=0;i<nrs.length;){let j=i;while(j+1<nrs.length&&nrs[j+1]===nrs[j]+1)j++;teile.push(j>i?`P${nrs[i]}–P${nrs[j]}`:`P${nrs[i]}`);i=j+1;}
+ const teile:string[]=[],rest=labels.filter(l=>!/^[PA]\d+$/i.test(l));
+ for(const v of ['P','A']){const re=new RegExp(`^${v}(\\d+)$`,'i'),nrs=labels.map(l=>re.exec(l)?.[1]).filter(Boolean).map(Number).sort((a,b)=>a-b);
+  for(let i=0;i<nrs.length;){let j=i;while(j+1<nrs.length&&nrs[j+1]===nrs[j]+1)j++;teile.push(j>i?`${v}${nrs[i]}–${v}${nrs[j]}`:`${v}${nrs[i]}`);i=j+1;}}
  return [...teile,...rest].join(', ');
 }
 /** Satz für „Jetzt dran“: „1. Mitteilung: AR-…-01 · 2. Mitteilung: AR-…-02, AR-…-03“ */

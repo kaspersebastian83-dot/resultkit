@@ -43,15 +43,18 @@ const norm=(s:unknown)=>tidy(s).toLocaleLowerCase('de').replace(/[^\p{L}\p{N}]/g
 const nummer=(label:string)=>{const n=Number(label.replace(/^P/i,''));return Number.isSafeInteger(n)&&n>0?n:null;};
 const auftragNr=(id:unknown)=>{const m=/^a(\d+)$/.exec(String(id||''));return m?Number(m[1]):0;};
 /** „P1–P13, P20“ (wie LabelKit nrListeText). */
-export function nrListeText(nrs:number[]){
+export function nrListeText(nrs:number[],v='P'){
  const s=[...new Set(nrs.map(Number).filter(Number.isFinite))].sort((a,b)=>a-b),teile:string[]=[];
- for(let i=0;i<s.length;){let j=i;while(j+1<s.length&&s[j+1]===s[j]+1)j++;teile.push(j>i?`P${s[i]}–P${s[j]}`:`P${s[i]}`);i=j+1;}
+ for(let i=0;i<s.length;){let j=i;while(j+1<s.length&&s[j+1]===s[j]+1)j++;teile.push(j>i?`${v}${s[i]}–${v}${s[j]}`:`${v}${s[i]}`);i=j+1;}
  return teile.join(', ');
 }
 /** „Auftrag 1“, „Aufträge 1 und 2“, „Aufträge 1, 2 und 3“ */
 export const auftragWort=(nrs:number[])=>{const l=[...new Set(nrs)].sort((a,b)=>a-b);return l.length===1?`Auftrag ${l[0]}`:`Aufträge ${l.slice(0,-1).join(', ')} und ${l.at(-1)}`;};
 /** Probenliste: „P1–P13“ für Probennummern, sonst wie im Bericht. */
-const probenText=(labels:string[])=>{const nrs=labels.map(nummer);return nrs.every(n=>n!==null)?nrListeText(nrs as number[]):labels.join(', ');};
+/** ab 2.9.0: eigene Asbest-Nummern „A1–A3“ hinter den P-Nummern (wie LabelKit 5.12.0 nrListeText) */
+const aNummer=(label:string)=>{const m=/^A(\d+)$/i.exec(label);const n=m?Number(m[1]):NaN;return Number.isSafeInteger(n)&&n>0?n:null;};
+const probenText=(labels:string[])=>{const p=labels.filter(l=>!/^A/i.test(l)),a=labels.filter(l=>/^A/i.test(l)),nrs=p.map(nummer),as=a.map(aNummer);
+ return nrs.every(n=>n!==null)&&as.every(n=>n!==null)?[nrListeText(nrs as number[]),nrListeText(as as number[],'A')].filter(Boolean).join(', '):labels.join(', ');};
 /** Neutraler Satz bei „doppelt beim Labor“ (R5, Entscheidung 27.11.2026): kein Rat, eine Datei herauszunehmen. */
 export function doppeltSatz(k:Konflikt){
  const d=k.doppelt!,p=probenText(k.proben),eine=k.proben.length===1;
@@ -175,7 +178,7 @@ export function uebersicht(projekt:string,auftrag:LabReport|null,eingaenge:Einga
  for(const [k,g] of konfliktKeys){const codes=g.map(code).sort((a,b)=>a.localeCompare(b,'de',{numeric:true})),id=codes.join('\u0000'),probe=k.split('\u0000')[0];
   const e=konfliktMap.get(id)||{berichte:codes,proben:[]};if(!e.proben.includes(probe))e.proben.push(probe);konfliktMap.set(id,e);
   for(const b of g){b.konfliktMit=[...new Set([...(b.konfliktMit||[]),...codes.filter(c=>c!==code(b))])];}}
- const konflikte:Konflikt[]=[...konfliktMap.values()].map(k=>({...k,proben:k.proben.map(p=>/^P\d+$/i.test(p)?p.toUpperCase():p).sort((a,b)=>a.localeCompare(b,'de',{numeric:true}))}));
+ const konflikte:Konflikt[]=[...konfliktMap.values()].map(k=>({...k,proben:k.proben.map(p=>/^[PA]\d+$/i.test(p)?p.toUpperCase():p).sort((a,b)=>a.localeCompare(b,'de',{numeric:true}))}));
  // R5 (2.7.0): Gehören alle strittigen Proben zu einem früheren Laborauftrag und enthält ein beteiligter Bericht auch Proben eines
  // späteren Auftrags, gingen sie vermutlich doppelt ans Labor – dann ein neutraler Satz statt „Datei herausnehmen“ (würde Werte verlieren).
  const kennung=new Map((auftrag?.rows||[]).filter(r=>r.auftrag&&r.label).map(r=>[gross(r.label),auftragNr(r.auftrag)]));

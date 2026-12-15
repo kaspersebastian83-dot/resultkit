@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.9.0 · 15.12.2026 – eigene Asbest-Nummern A1, A2 … (LabelKit 5.12.0)
+- **LabelKit-Auftrag:** Steht `asbestNummern: "A"` oben in der LabelKit-Datei, heißen Asbestproben `A<n>` (Laborreferenz „Probe A<n>“), PAK/Chlorid/Sonstige bleiben `P<n>`. Gleiche Zahl in beiden Kreisen ist kein „doppelt vergeben“. Sortierung P vor A; stornierte als `A3`.
+- **Laboraufträge:** `auftraegeAusLabelKit` liest `asbest: [1, 2]` je Auftrag (neben `proben`) wie LabelKit 5.12.0 (`nrSchl`, `auftragListe`); `von(p, liste)` nimmt optional die Liste mit. `tests/auftrag-labelkit.mjs` vergleicht fünf A-Fälle mit den echten LabelKit-Funktionen, sobald LabelKit `nrSchl` kennt.
+- **Prüfberichte:** `referenceLabel` erkennt „Probe A5“, „A5“ und „99.9001-A5“ als `A5`. Listen in Hinweisen und „Prüfberichte je Mitteilung“: „P1–P8, A1–A3“.
+- Ohne das Feld alles wie bisher. Neuer Test `tests/asbest-nummern.mjs` (in `pnpm test`).
+
 ## 2.8.0 · 14.12.2026 – Prüfberichte je Mitteilung (Rückmeldung 09.12.2026, Variante B)
 - **Gliederung:** Hat die Projektzentrale mindestens zwei Mitteilungen angelegt (`_Projekt.json` → `weitereMitteilungen`), zeigt der neue Block „Prüfberichte je Mitteilung“ (`#mt-block`) die geltenden Berichte nach Mitteilung gegliedert, je mit Proben und „Gehört zu“. „Jetzt dran“ nennt eine Zeile „1. Mitteilung: … · 2. Mitteilung: …“. Ohne Mitteilungen bleibt alles wie bis 2.7.
 - **Ansicht je Mitteilung:** Knöpfe „Alle / 1. Mitteilung / 2. Mitteilung …“ filtern die Übersicht (Kacheln, Tabellen) auf die Proben dieser Mitteilung (nur Anzeige); dazu der Link „In BerichtKit: n. Mitteilung öffnen →“ (`../berichtkit/#projekt=…&mitteilung=…`, Fenster `berichtkit`).

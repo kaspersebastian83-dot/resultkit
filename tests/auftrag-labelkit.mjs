@@ -72,6 +72,16 @@ const FAELLE=[
  ['drei Aufträge, Auftrag 2 zurückgenommen (Kennung verbraucht)',(d=>{d.proben.push(...[22,23].map(n=>probe(n,'a3',{nrFest:fest('2026-09-03')})));d.weitereAuftraege=[{id:'a3',am:'2026-09-03',von:'Ka',proben:[22,23]}];d.auftragZaehler=3;
   for(const p of [...d.proben,...d.asbestProben])if(p.auftrag==='a2')delete p.auftrag;return d;})(gespeichert())],
 ];
+// ab LabelKit 5.12.0 (nur wenn das danebenliegende LabelKit sie kennt): eigene Asbest-Nummern A1, A2 … (asbestNummern "A", Auftrag mit asbest:[…])
+const MIT_A=html.includes('function nrSchl(');
+const gespeichertA=()=>{const d=gespeichert();d.asbestNummern='A';d.asbestProben=r(1,4).map(n=>probe(n,'a2',{matrix:'Material (mineralisch)'}));d.weitereAuftraege[0].proben=r(14,17);d.weitereAuftraege[0].asbest=r(1,4);return d;};
+if(MIT_A)FAELLE.push(
+ ['A: wie gespeichert (A1–A4 in Auftrag 2, P1–P4 in Auftrag 1)',gespeichertA()],
+ ['A: Liste und Zähler entfernt (wird mit A-Nummern aufgebaut)',ohne(gespeichertA(),'weitereAuftraege','auftragZaehler','auftrag1')],
+ ['A: A2 mit Merkmal a2, aber nicht in asbest der Liste',(d=>{d.weitereAuftraege[0].asbest=[1,3,4];return d;})(gespeichertA())],
+ ['A: A-Nummer nur in proben (nicht in asbest) gilt nicht',(d=>{d.weitereAuftraege[0].proben=[...r(14,17),1,2,3,4];delete d.weitereAuftraege[0].asbest;return d;})(gespeichertA())],
+ ['A: Feld fehlt, Liste trägt asbest – P-Nummern gelten nicht über asbest',(d=>{delete d.asbestNummern;return d;})(gespeichertA())],
+);
 let n=0;
 for(const [name,data] of FAELLE){
  const a=labelkit(JSON.parse(JSON.stringify(data))),b=resultkit(JSON.parse(JSON.stringify(data)));
@@ -86,4 +96,10 @@ assert.equal(labelkit(FAELLE[0][1]).kennung.filter(Boolean).length,21);
 assert.equal(von(5,22),null,'Kopie ohne feste Nummer ist neu');assert.equal(von(6,5),null,'nicht in der Liste ist neu');
 assert.equal(von(8,22),'a7','a7 wird aufgebaut');assert.equal(von(7,14),null,'ohne feste Nummer ist neu');assert.equal(von(1,14),'a2','Liste fehlt: aufgebaut');
 assert.equal(labelkit(FAELLE[1][1]).aufgebaut,true);assert.equal(labelkit(FAELLE[0][1]).aufgebaut,false);
-console.log(`OK Kopie LabelKit: Laborauftrag je Probe gleich (${n} Fälle, ${lk})`);
+if(MIT_A){const iA=FAELLE.findIndex(f=>f[0].startsWith('A: wie')),d=FAELLE[iA][1],l=['proben','chloridProben','asbestProben','sonstigeProben'].flatMap(k=>d[k]||[]);
+ const k=labelkit(d).kennung;assert.equal(k.filter(x=>x==='a2').length,8,'A1–A4 und P14–P17 in Auftrag 2');assert.equal(k[l.indexOf(d.asbestProben[0])],'a2');assert.equal(k[l.indexOf(d.proben[0])],'a1');
+ const dA=FAELLE[iA+2][1],lA=['proben','chloridProben','asbestProben','sonstigeProben'].flatMap(x=>dA[x]||[]);assert.equal(labelkit(dA).kennung[lA.indexOf(dA.asbestProben[1])],null,'A2 nicht in der Liste');
+ assert.equal(labelkit(FAELLE[iA+1][1]).aufgebaut,true);
+ // Liste mitgeben (Kopien der Proben): gleiche Kennung wie über die Objekt-Identität
+ const R=auftraegeAusLabelKit(d),kopie=JSON.parse(JSON.stringify(d.asbestProben[0]));assert.equal(R.von(kopie,'asbestProben'),'a2');assert.equal(R.von(kopie),null);}
+console.log(`OK Kopie LabelKit: Laborauftrag je Probe gleich (${n} Fälle${MIT_A?', mit eigenen Asbest-Nummern':''}, ${lk})`);
