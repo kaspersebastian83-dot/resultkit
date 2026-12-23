@@ -230,19 +230,19 @@ try{
  });
 
  // ---- 7b. BerichtKit: Brandbericht aus den übernommenen Werten als Word in „Mitteilungen“ (E10, Audit Lauf 5) ----
- const WORT='Mitteilungen/1._Mitteilung_26.0601.docx';
+ // ab BerichtKit 1.38.0: mit Lücken als „…_ENTWURF.docx“; den fertigen Namen gibt die Projektzentrale (ab 1.72.0, „Entwurf ist fertig“)
+ const WORT='Mitteilungen/1._Mitteilung_26.0601.docx',ENTWURF='Mitteilungen/1._Mitteilung_26.0601_ENTWURF.docx';
  const br=await neueSeite('BerichtKit');
- await schritt('BerichtKit','Brandbericht mit den Werten aus ResultKit als Word speichern → „Mitteilungen“',async()=>{
+ await schritt('BerichtKit','Brandbericht mit den Werten aus ResultKit als Word speichern → Entwurf (mit Lücken) in „Mitteilungen“',async()=>{
   await br.goto(`${base}/berichtkit/#projekt=${encodeURIComponent(PROJEKT)}`);
   await br.locator('#app:not([hidden]) .blatt').first().waitFor();
   assert.match(await br.title(),/^Brandbericht · 26\.0601 Kettenort/,'Brandbericht aus den LabelKit-Proben (PAK- und Chlorid-Wischproben)');
   await until(async()=>/14 µg\/m² in Probe 1/.test(await br.locator('#vorschau').textContent()),'Vorschau mit dem endgültigen Σ16 von P1');
   assert.equal(await br.inputValue('#fMitteilung'),'1','erste Mitteilung');
   await br.locator('#btnErstellen').click();
-  // BerichtKit ab 1.29.1: Rückfrage „Noch … Lücken – Trotzdem speichern?“ im eigenen Dialog statt confirm() (das wurde oben automatisch bestätigt)
-  const trotzdem=br.getByRole('button',{name:'Trotzdem speichern'});if(await trotzdem.waitFor({timeout:4000}).then(()=>true,()=>false))await trotzdem.click();
-  await until(async()=>/✓ Gespeichert: Mitteilungen\/1\._Mitteilung_26\.0601\.docx/.test(await br.locator('#status').textContent()),'BerichtKit: gespeichert');
-  const buf=await liesBinaer(br,WORT);assert.equal(buf.subarray(0,2).toString(),'PK','Word-Datei (ZIP)');
+  await br.getByRole('button',{name:'Als Entwurf speichern'}).click();   // Rückfrage „Noch … Lücken“ im eigenen Dialog
+  await until(async()=>/✓ Als Entwurf gespeichert: Mitteilungen\/1\._Mitteilung_26\.0601_ENTWURF\.docx/.test(await br.locator('#status').textContent()),'BerichtKit: gespeichert');
+  const buf=await liesBinaer(br,ENTWURF);assert.equal(buf.subarray(0,2).toString(),'PK','Word-Datei (ZIP)');
   const text=zipEintrag(buf,'word/document.xml').replace(/<[^>]+>/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ');
   // Werte und Prüfberichte so, wie ResultKit sie zuletzt übernommen hat: endgültige Werte, ersetzter Bericht AR-9-01 nirgends
   assert.match(text,/Probe 4, EG Küche\) ergab 3,5 µg\/cm²/,'Chlorid P4 aus AR-9-02 (vorläufig waren es 3)');
@@ -255,17 +255,25 @@ try{
   assert.doesNotMatch(text,/AR-9-01/,'der ersetzte vorläufige Bericht kommt nicht in den Bericht');
   assert.doesNotMatch(text,/\b12 µg\/m²/,'kein vorläufiger Σ16-Wert von P1');
   const z=JSON.parse(await lies(br,'_Spektron/BerichtKit/_BerichtKit.json'));
-  assert.equal(z.projekt,NR);assert.deepEqual(z.berichte.map(b=>b.datei),['1._Mitteilung_26.0601.docx'],'Bericht im Projektordner vermerkt');
-  assert.equal(await br.getAttribute('#btnUebergabe','href'),`../Projektzentrale/#projekt=${encodeURIComponent(PROJEKT)}&uebergabe=${encodeURIComponent(WORT)}`,'„Ans Büro übergeben →“ mit diesem Word');
+  assert.equal(z.projekt,NR);assert.deepEqual(z.berichte,[],'noch kein fertiger Bericht');
+  assert.deepEqual(z.entwuerfe.map(b=>[b.datei,b.entwurf]),[['1._Mitteilung_26.0601.docx','1._Mitteilung_26.0601_ENTWURF.docx']],'Entwurf im Projektordner vermerkt');
+  assert.equal(await br.locator('#btnUebergabe').isVisible(),false,'Entwurf: noch kein „Ans Büro übergeben →“');
  });
  await br.close();
 
  // ---- 8. Projektzentrale: Labor fertig, Gutachten ans Büro übergeben ----
  const pzZeile=()=>pz.locator(`.proj[data-name="${PROJEKT}"]`);
  const pzStand=async(gruppe,kurz)=>until(async()=>(await pzZeile().getAttribute('data-gruppe'))===gruppe&&(await pzZeile().locator('.stand').textContent())===kurz,`Liste: ${gruppe} · ${kurz}`);
- await schritt('Projektzentrale','Labor „vollständig übernommen“, dann „Ans Büro übergeben“ → Aufgabe für BüroKit',async()=>{
+ await schritt('Projektzentrale','Labor „vollständig übernommen“, „Entwurf ist fertig“, dann „Ans Büro übergeben“ → Aufgabe für BüroKit',async()=>{
   await pz.bringToFront();await pz.evaluate(()=>localStorage.setItem('spektron-ich','SK'));await pz.reload();
   const t=await pzStufe();assert.match(t,/Ergebnisse vollständig übernommen/,`Labor-Stufe (war: „${t}“)`);
+  // „Entwurf ist fertig“: Lücken-Rückfrage, dann der fertige Name und der Vermerk unter „berichte“ (mit den Anlagen aus BerichtKit)
+  await until(async()=>(await pz.locator('#jetztGo').getAttribute('data-aktion').catch(()=>''))==='entwurf','„Jetzt dran“: Entwurf ist fertig');
+  await pz.locator('#jetztGo').click();const fertig=pz.locator('#dYes',{hasText:'Trotzdem fertig'});await fertig.waitFor();
+  assert.match(await pz.locator('#dialog').textContent(),/_ENTWURF\.docx.*\[Labor\]/,'Lücken im Entwurf erkannt');await fertig.click();
+  await pz.locator('#bueroPanel [data-ab-msg]').filter({hasText:'✓ Fertig: „1._Mitteilung_26.0601.docx“'}).waitFor();
+  assert.deepEqual((await liste(pz,'Mitteilungen')).filter(n=>/_Mitteilung_/.test(n)),['1._Mitteilung_26.0601.docx'],'fertiger Name, Entwurf weg');
+  const bkz=JSON.parse(await lies(pz,'_Spektron/BerichtKit/_BerichtKit.json'));assert.deepEqual(bkz.berichte.map(b=>b.datei),['1._Mitteilung_26.0601.docx'],'jetzt als Bericht vermerkt');assert.equal(bkz.entwuerfe,undefined);
   // Mit einer Mitteilung in „Mitteilungen“ ist „Ans Büro übergeben“ dran – die Projektzentrale klappt das Formular selbst auf
   await until(async()=>(await pz.locator('[data-ab-word]').getAttribute('data-key'))?.includes(WORT),'Word aus BerichtKit in der Auswahl');
   if(!await pz.locator('[data-ab-form]').evaluate(f=>f.open))await pz.locator('[data-ab-summary]').click();
