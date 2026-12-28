@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.1 · 28.12.2026 – Asbestgehalt „0 %“ ist kein Nachweis
+- Entscheidung Dr. S (28.12.2026): Steht im Prüfbericht als Asbestgehalt „0 %“, gilt die Probe als „kein Asbest nachgewiesen“ – jetzt in allen Spektron-Apps gleich. Nennt der Prüfbericht eine Asbestart (z. B. Chrysotil), bleibt es „nachgewiesen“.
+- `asbestBefund` gleich in PlanKit 2.14.1, GlasKit 1.6.6, BerichtKit 1.38.3 und LagerKit 0.5.2. Werte und Texte aus dem Prüfbericht bleiben unverändert.
+
 ## 2.9.0 · 15.12.2026 – eigene Asbest-Nummern A1, A2 … (LabelKit 5.12.0)
 - **LabelKit-Auftrag:** Steht `asbestNummern: "A"` oben in der LabelKit-Datei, heißen Asbestproben `A<n>` (Laborreferenz „Probe A<n>“), PAK/Chlorid/Sonstige bleiben `P<n>`. Gleiche Zahl in beiden Kreisen ist kein „doppelt vergeben“. Sortierung P vor A; stornierte als `A3`.
 - **Laboraufträge:** `auftraegeAusLabelKit` liest `asbest: [1, 2]` je Auftrag (neben `proben`) wie LabelKit 5.12.0 (`nrSchl`, `auftragListe`); `von(p, liste)` nimmt optional die Liste mit. `tests/auftrag-labelkit.mjs` vergleicht fünf A-Fälle mit den echten LabelKit-Funktionen, sobald LabelKit `nrSchl` kennt.

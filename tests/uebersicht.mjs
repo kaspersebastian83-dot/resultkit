@@ -70,7 +70,9 @@ ok('Asbest nach VDI 3866-5 (Eurofins): Asbestgehalt % und Asbestart je Nachweisg
  assert.deepEqual(U.asbestBefund(stufen('-','-','-','-','-','Kein Asbest nachgewiesen')),{text:'Kein Asbest nachgewiesen',gefunden:false},'negativ bei NWG 0,001 %');
  assert.deepEqual(U.asbestBefund(stufen('-','-','-','-','>1','Chrysotil')),{text:'Chrysotil · >1 %',gefunden:true},'positiv bei NWG 0,001 %');
  assert.equal(U.asbestBefund([{p:'Asbestgehalt',r:'>1',u:'%'}]).gefunden,true,'Gehalt allein reicht');
- for(const r of ['< 0,1','n. n.','nicht nachweisbar'])assert.equal(U.asbestBefund([{p:'Asbestgehalt',r,u:'%'}]).gefunden,false,r);
+ for(const r of ['0,01','> 0','0 - 1'])assert.equal(U.asbestBefund([{p:'Asbestgehalt',r,u:'%'}]).gefunden,true,r);
+ assert.equal(U.asbestBefund([{p:'Asbestgehalt',r:'0',u:'%'},{p:'Asbestart',r:'Chrysotil',u:''}]).gefunden,true,'„0 %“ mit genannter Asbestart bleibt nachgewiesen');
+ for(const r of ['< 0,1','n. n.','nicht nachweisbar','0','0 %','0,00'])assert.equal(U.asbestBefund([{p:'Asbestgehalt',r,u:'%'}]).gefunden,false,r);
  assert.deepEqual(U.asbestBefund(stufen('-','Kein Asbest nachgewiesen','-','Kein Asbest nachgewiesen','-','-')).text,'Kein Asbest nachgewiesen','gleicher Text nur einmal');
  const g=U.uebersichtGruppen([z('P11','Garage, Faserzementplatte Dach',roh('5 - 20','Chrysotil','-','-','-','-'),{typ:'Asbest'}),z('P12','Garage, Wandputz',roh('-','-','-','-','-','Kein Asbest nachgewiesen'),{typ:'Asbest'})]);
  assert.deepEqual(g[0].zeilen.map(x=>[x.befund.text,x.befund.gefunden]),[['Chrysotil · 5 - 20 %',true],['Kein Asbest nachgewiesen',false]]);

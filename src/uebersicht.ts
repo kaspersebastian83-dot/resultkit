@@ -30,9 +30,10 @@ export const FLAECHE=/\/\s*(?:\d+\s*)?(?:c|d)?m\s*(?:2|²)\s*$/i;
 const bevorzugt=<T extends Wert>(werte:T[],re:RegExp):T|null=>{const c=werte.filter(x=>re.test(x.p));return c.find(x=>FLAECHE.test(x.u))||c[0]||null;};
 const NEGATIV=/nicht|kein|negativ|n\.\s*n\.|^<|unter/i;
 
-/** Asbestgehalt mit Zahl („5 - 20“ %, „> 1“ %) heißt nachgewiesen; „< 0,1“ oder Text wie „n. n.“ nicht. */
+/** Asbestgehalt mit Zahl („5 - 20“ %, „> 1“ %) heißt nachgewiesen; „< 0,1“, „0“ oder Text wie „n. n.“ nicht. */
 const GEHALT=/^asbestgehalt\b/i,ART=/^asbest(?:art)?\b/i;
-const gehaltPositiv=(w:Wert)=>GEHALT.test(w.p.trim())&&/\d/.test(w.r)&&!/^\s*</.test(w.r)&&!NEGATIV.test(w.r.trim());
+const NULLGEHALT=/^0+(?:[.,]0+)?\s*%?$/;   // „0 %“ ist kein Nachweis (Dr. S, 28.12.2026); eine genannte Asbestart zählt weiter
+const gehaltPositiv=(w:Wert)=>GEHALT.test(w.p.trim())&&/\d/.test(w.r)&&!/^\s*</.test(w.r)&&!NEGATIV.test(w.r.trim())&&!NULLGEHALT.test(w.r.trim());
 /** Asbest: Befundtext(e) wie im Bericht; „gefunden“ nur bei eindeutig positivem Wortlaut oder Gehalt (sonst neutral angezeigt).
  *  Eurofins (VDI 3866-5) liefert je Nachweisgrenze „Asbestgehalt“ (%) und „Asbestart“ – nicht untersuchte Stufen als „-“.
  *  Gezeigt wird z. B. „Chrysotil · 5 - 20 %“ bzw. „Kein Asbest nachgewiesen“: Art vor Gehalt, gleiche Texte nur einmal. */
