@@ -263,9 +263,10 @@ try{
 
  // ---- 8. Projektzentrale: Labor fertig, Gutachten ans Büro übergeben ----
  const pzZeile=()=>pz.locator(`.proj[data-name="${PROJEKT}"]`);
- const pzStand=async(gruppe,kurz)=>until(async()=>(await pzZeile().getAttribute('data-gruppe'))===gruppe&&(await pzZeile().locator('.stand').textContent())===kurz,`Liste: ${gruppe} · ${kurz}`);
+ const pzStand=async(gruppe,kurz)=>until(async()=>gruppe.split('|').includes(await pzZeile().getAttribute('data-gruppe'))&&(await pzZeile().locator('.stand').textContent())===kurz,`Liste: ${gruppe} · ${kurz}`);
  await schritt('Projektzentrale','Labor „vollständig übernommen“, „Entwurf ist fertig“, dann „Ans Büro übergeben“ → Aufgabe für BüroKit',async()=>{
-  await pz.bringToFront();await pz.evaluate(()=>localStorage.setItem('spektron-ich','SK'));await pz.reload();
+  // Mit „Ich bin …“ zeigt die Projektzentrale ab 1.73.0 zuerst „Mein Tisch“; die Kette verfolgt den Stand in der Ansicht „Alle“ (ältere Fassungen kennen den Schlüssel nicht)
+  await pz.bringToFront();await pz.evaluate(()=>{localStorage.setItem('spektron-ich','SK');localStorage.setItem('spektron-liste-ansicht','alle');});await pz.reload();
   const t=await pzStufe();assert.match(t,/Ergebnisse vollständig übernommen/,`Labor-Stufe (war: „${t}“)`);
   // „Entwurf ist fertig“: Lücken-Rückfrage, dann der fertige Name und der Vermerk unter „berichte“ (mit den Anlagen aus BerichtKit)
   await until(async()=>(await pz.locator('#jetztGo').getAttribute('data-aktion').catch(()=>''))==='entwurf','„Jetzt dran“: Entwurf ist fertig');
@@ -314,7 +315,7 @@ try{
   await bk.locator('section.rechnung .karte',{hasText:NR}).waitFor();assert.equal(await bk.locator('#g-erledigt').count(),0,'noch nicht erledigt');
  });
  await schritt('Projektzentrale','nach dem Versand: „Versandt · Abrechnung offen“',async()=>{
-  await pz.bringToFront();await pz.locator('#btnRescan').click();await pzStand('dich','Versandt · Abrechnung offen');
+  await pz.bringToFront();await pz.locator('#btnRescan').click();await pzStand('dich|weg','Versandt · Abrechnung offen');   // ab Projektzentrale 1.73.0 „weg“ (grau): die Mappe liegt nicht mehr auf dem Tisch
  });
 
  // ---- 10. BelegKit: Zeiten erfassen, Abrechnungsstand speichern ----
