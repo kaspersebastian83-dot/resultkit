@@ -21,7 +21,7 @@ import {jetztDran,type Aktion,type Chip,type Knopf} from './jetzt';
 import {druckModell,druckHtml,type DruckKopf,type Bewerte} from './druck';
 import {mitteilungenAus,zuordnen,mtName,autoText,type MtEintrag,type Zuordnung} from './mitteilung';
 
-export const APP_VERSION='2.9.0';
+export const APP_VERSION='2.9.1';
 const VORHER='_Ergebnisse.vorher.json';
 
 // ---- Projektübergabe: #projekt=<Ordnername> (Spektron-Leiste, Projektzentrale); alte ?projekt-Links werden bereinigt ----

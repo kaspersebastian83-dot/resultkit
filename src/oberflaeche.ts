@@ -52,7 +52,9 @@ export class Oberflaeche {
     <li><b>Ergebnisse übernehmen.</b> Der große Knopf unten rechts schreibt die geltenden Werte nach „_Ergebnisse.json“ – erst dann sehen PlanKit, FotoKit und die Projektzentrale die Werte. Kommen weitere Berichte: importieren und erneut übernehmen. Danach führt „Weiter“ zum Probenplan.</li>
    </ol>
    <p>Unter <b>„Mehr …“</b> unten links: Prüfberichte zeigen, Ansicht „Nach Stelle“ (eine Zeile je Probenahmestelle, PAK und Chlorid nebeneinander) oder „Je Probenart“, Ordner neu einlesen, anderes Projekt öffnen, Handbuch, Rückmeldung.</p>
-   <h3 id="rk-aenderungen">Neu in ResultKit 2.9.0 · 15.12.2026</h3>
+   <h3 id="rk-aenderungen">Neu in ResultKit 2.9.1 · 28.12.2026</h3>
+   <p><b>Asbestgehalt „0 %“:</b> Steht im Prüfbericht als Asbestgehalt „0 %“, gilt die Probe als „kein Asbest nachgewiesen“ – jetzt in allen Spektron-Apps gleich. Nennt der Prüfbericht eine Asbestart (z. B. Chrysotil), bleibt es „nachgewiesen“.</p>
+   <h3>Neu in ResultKit 2.9.0 · 15.12.2026</h3>
    <p><b>Eigene Asbest-Nummern:</b> Führt LabelKit (ab 5.12.0) die Asbestproben eines Projekts als A1, A2 …, heißen sie auch in ResultKit so. Ein Prüfbericht mit „Probe A1“ füllt genau diese Probe – nicht P1. PAK, Chlorid und Sonstige behalten ihre Nummern P1, P2 …; in Listen steht „P1–P8, A1–A3“. Ohne A-Nummern in LabelKit alles wie bisher.</p>
    <h3>Neu in ResultKit 2.8.0 · 14.12.2026</h3>
    <p><b>Prüfberichte je Mitteilung:</b> Gibt es im Projekt mehrere Mitteilungen (angelegt in der Projektzentrale), stehen die Prüfberichte jetzt nach Mitteilung gegliedert im Block „Prüfberichte je Mitteilung“ – automatisch nach dem Laborauftrag. Mit „1. Mitteilung“, „2. Mitteilung“ … zeigt die Übersicht nur deren Proben, und der Link „In BerichtKit: … öffnen“ springt direkt in den passenden Bericht. Gehört ein Prüfbericht woanders hin (z. B. eine Nachanalyse an Proben der ersten Runde), unter „Gehört zu“ die Mitteilung wählen und „Ergebnisse übernehmen“ – BerichtKit und die Projektzentrale folgen dieser Wahl. Die Messwerte ändern sich dadurch nicht.</p>
