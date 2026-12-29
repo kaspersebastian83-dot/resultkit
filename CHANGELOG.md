@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.9.2 · 29.12.2026 – Fehlersuche (Sweep), kleine Korrekturen
+- **Chlorid-Legende:** Berichte in mg/m² stehen in der Spalte umgerechnet in µg/cm²; die Legende (Übersicht und Druckseite) nannte die Grenzen weiter in mg/m². Jetzt dieselbe Einheit. Bewertung unverändert.
+- **Projektwechsel:** Gibt es das Projekt aus der Projektzentrale nicht oder fehlt der Zugriff, schließt ResultKit das bisherige Projekt und zeigt Hinweis bzw. „Zugriff erlauben“ – vorher blieb das alte Projekt stehen.
+- **Bewertung:** Nutzung (`_Projekt.json`) und Skalen aus PlanKit werden bei jedem Einlesen geprüft, nicht nur beim Öffnen.
+- **Alle Prüfberichte entfernt nach der Übernahme:** „Jetzt dran“ nennt, dass PlanKit, FotoKit und BerichtKit noch die übernommenen Werte zeigen.
+- **Meldungen:** Ordner umbenannt, Datei gesperrt, Zugriff entzogen … auf Deutsch; ein fehlender Projektordner fällt auch beim Zurückkehren ins Fenster auf.
+- Asbestprobe ohne Asbestwert im Bericht: „kein Asbest-Befund im Bericht“ statt leerer Zelle; Kachel „0 Asbest nachgewiesen“ erst, wenn ein Ergebnis da ist; nicht beauftragte Probe ohne Werte zählt nicht als Ergebnis („ohne Messwerte“); „1 Probe“ statt „1 Proben“.
+- Datei ohne offenes Projekt ins Fenster gezogen: Hinweis statt Verlassen der Seite. Enter auf einem Spaltenkopf sortiert. Projektwechsel während einer Übernahme lässt die Knöpfe nicht gesperrt. Kein Import während einer laufenden Übernahme. „Projektordner öffnen“ steht auf der Startseite unten rechts.
+
 ## 2.9.1 · 28.12.2026 – Asbestgehalt „0 %“ ist kein Nachweis
 - Entscheidung Dr. S (28.12.2026): Steht im Prüfbericht als Asbestgehalt „0 %“, gilt die Probe als „kein Asbest nachgewiesen“ – jetzt in allen Spektron-Apps gleich. Nennt der Prüfbericht eine Asbestart (z. B. Chrysotil), bleibt es „nachgewiesen“.
 - `asbestBefund` gleich in PlanKit 2.14.1, GlasKit 1.6.6, BerichtKit 1.38.3 und LagerKit 0.5.2. Werte und Texte aus dem Prüfbericht bleiben unverändert.

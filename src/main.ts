@@ -14,14 +14,14 @@ import {labelkitReport} from './labelkit';
 import {uebersicht,standText,vollstaendig,ergebnisDatei,berichtsFassung,liesErgebnisDatei,ohneLage,ohneNwg,mitStorniert,regelGeaendert,ohneAuftrag,neuereFassung,konfliktText,standKennung,DATEI,type Uebersicht,type Eingang,type DateiStand,type ErgebnisDatei,type Zeile,type Bericht,type Status} from './ergebnisse';
 import {archiv,permission,findSubdir,fileInfo,listFiles,writeFile,readProjectData,openFolder,projectDirOf,pickFolder,supported,LABOR,AUFTRAEGE,PLAENE,type Dir,type ProjectFolder} from './ordner';
 import {ort,ortZumSchreiben,zweiOrteZeilen,planDatei,labelkitDatei} from './so';
-import {labQualifier,labNumber,rate,scaleFor,scaleKey,fromShared,shortParameter,setNutzung,getNutzung,usageFromNutzung,autoColors,rangeText,ink,farbeSicher,gueltigeSkalen,BELOW_LIMIT,NOT_DETECTED,NOT_DETERMINED,UNRATED} from './bewertung';
+import {labQualifier,labNumber,rate,scaleFor,scaleKey,fromShared,shortParameter,setNutzung,getNutzung,usageFromNutzung,autoColors,rangeText,chloridEinheit,ink,farbeSicher,gueltigeSkalen,BELOW_LIMIT,NOT_DETECTED,NOT_DETERMINED,UNRATED} from './bewertung';
 import type {ResultSettings,Scale,Wert} from './model';
 import {uebersichtGruppen,sortiere,wertFuer,matrix,sortiereMatrix,tabelleDaten,alsTSV,stelleText,geschossKopf,SPALTE_TITEL,type UGruppe,type UZeile,type Gruppe,type MZeile,type MSpalte} from './uebersicht';
 import {jetztDran,type Aktion,type Chip,type Knopf} from './jetzt';
 import {druckModell,druckHtml,type DruckKopf,type Bewerte} from './druck';
 import {mitteilungenAus,zuordnen,mtName,autoText,type MtEintrag,type Zuordnung} from './mitteilung';
 
-export const APP_VERSION='2.9.1';
+export const APP_VERSION='2.9.2';
 const VORHER='_Ergebnisse.vorher.json';
 
 // ---- Projektübergabe: #projekt=<Ordnername> (Spektron-Leiste, Projektzentrale); alte ?projekt-Links werden bereinigt ----
@@ -43,7 +43,15 @@ const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const datum=(iso?:string)=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?`${m[3]}.${m[2]}.${m[1]}`:(iso||'');};
 const uhr=(t:number|string)=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
-const meldung=(e:unknown)=>e instanceof Error?e.message:String(e);
+/** Meldungen des Browsers (englisch) auf Deutsch (2.9.2): Ordner umbenannt, Datei gesperrt, Zugriff entzogen … */
+const BROWSERFEHLER:Record<string,string>={
+ NotFoundError:'Der Projektordner oder eine Datei darin ist nicht mehr da – vielleicht umbenannt, verschoben oder gelöscht. Bitte das Projekt neu öffnen.',
+ NotAllowedError:'Kein Zugriff auf den Projektordner. Bitte das Projekt neu öffnen und den Zugriff erlauben.',
+ NoModificationAllowedError:'Die Datei ist gerade gesperrt, vielleicht in einem anderen Programm geöffnet. Bitte dort schließen und erneut versuchen.',
+ NotReadableError:'Eine Datei ließ sich nicht lesen, vielleicht ist sie gerade in einem anderen Programm geöffnet. Bitte erneut versuchen.',
+ InvalidStateError:'Eine Datei hat sich gerade geändert. Bitte erneut versuchen.',
+ QuotaExceededError:'Der Speicherplatz reicht nicht – die Datei wurde nicht geschrieben.'};
+const meldung=(e:unknown)=>e instanceof DOMException&&BROWSERFEHLER[e.name]||(e instanceof Error?e.message:String(e));
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
 <header class="kopf">
@@ -104,7 +112,7 @@ function frage(titel:string,text:string,wahl:string[]):Promise<string>{return ne
 
 // ---- Zustand ----
 /** ms (ab 2.8.0): Mitteilungen aus _Projekt.json (Projektzentrale) – leer bei nur einer Mitteilung oder nicht lesbaren Projektdaten. */
-interface Scan {auftrag:LabReport|null;auftragDatei:DateiStand|null;auftragFehler:string;eingaenge:Eingang[];fehler:{name:string;text:string}[];dateien:DateiStand[];stand:string;u:Uebersicht;vorhanden:ErgebnisDatei|null;vorhandenText:string|null;vorhandenFehler:string;ohneOrdner:boolean;zweiOrte:string[];ms:MtEintrag[]}
+interface Scan {auftrag:LabReport|null;auftragDatei:DateiStand|null;auftragFehler:string;eingaenge:Eingang[];fehler:{name:string;text:string}[];dateien:DateiStand[];stand:string;u:Uebersicht;vorhanden:ErgebnisDatei|null;vorhandenText:string|null;vorhandenFehler:string;ohneOrdner:boolean;zweiOrte:string[];ms:MtEintrag[];/** Nutzung aus _Projekt.json; undefined = Projektdaten gerade nicht lesbar */nutzung?:unknown}
 let folder:ProjectFolder|null=null,scan:Scan|null=null,einstellungen:ResultSettings|null=null,laeuft=0,beschaeftigt=false;
 /** Gelesene Berichte je Dateistand – PDFs werden nicht bei jedem Einlesen neu ausgewertet. */
 /** Eine gelesene Gruppe kann (bei XML und PDF gleichen Namens aus verschiedenen Berichten) zwei Berichte ergeben. */
@@ -142,16 +150,21 @@ async function einlesen(f:ProjectFolder):Promise<Scan>{
  const ablage=(await ort(f.dir,'resultkit')).dir;   // _Ergebnisse.json: „Laborergebnisse“ oder künftig „_Spektron/ResultKit“
  if(ablage){try{const file=await fileInfo(ablage,DATEI);if(file){vorhandenText=await file.text();vorhanden=liesErgebnisDatei(vorhandenText);}}catch(e){vorhandenFehler=meldung(e);}}
  const zweiOrte=[...await zweiOrteZeilen(f.dir,['resultkit','labelkit','plankit','projekt']),...(lkZeile?[lkZeile]:[])];   // K1: Dateien an zwei Orten; Audit m1: fremde LabelKit-Datei
- let ms:MtEintrag[]=[];try{ms=mitteilungenAus(await readProjectData(f));}catch{/* Projektdaten nicht lesbar: ohne Trennung wie bis 2.7 */}
- return {auftrag,auftragDatei,auftragFehler,eingaenge,fehler,dateien:alle,stand:standKennung(alle),u:uebersicht(f.nr,auftrag,eingaenge),vorhanden,vorhandenText,vorhandenFehler,ohneOrdner:!labor,zweiOrte,ms};
+ let ms:MtEintrag[]=[],nutzung:unknown;try{const pj=await readProjectData(f);nutzung=pj.nutzung??'';ms=mitteilungenAus(pj);}catch{/* Projektdaten nicht lesbar: ohne Trennung wie bis 2.7 */}
+ return {auftrag,auftragDatei,auftragFehler,eingaenge,fehler,dateien:alle,stand:standKennung(alle),u:uebersicht(f.nr,auftrag,eingaenge),vorhanden,vorhandenText,vorhandenFehler,ohneOrdner:!labor,zweiOrte,ms,nutzung};
 }
 
 /** Bewertungsregel wie in PlanKit/FotoKit: Einstellungen der Ergebniskarte aus dem Probenplan, sonst Nutzung aus _Projekt.json. */
+let planStand:{f:ProjectFolder;key:string;e:ResultSettings|null}|null=null;   // 2.9.2: bei jedem Einlesen geprüft, der Plan aber nur nach einer Änderung neu gelesen
 async function planEinstellungen(f:ProjectFolder):Promise<ResultSettings|null>{
  try{const d=(await ort(f.dir,'plankit')).dir,file=d?await planDatei(d,f.name):null;if(!file)return null;   // K1: auch nach umbenanntem Ordner
-  const r=JSON.parse(await file.text())?.results;   // Skalen wie in PlanKit geprüft: Farben gelangen ins HTML
-  if(r&&typeof r==='object')return {usage:r.usage==='residential'||r.usage==='industrial'?r.usage:undefined,vds:gueltigeSkalen(r.vds),scales:gueltigeSkalen(r.scales)};
- }catch{/* Plan nicht lesbar: Nutzung aus den Projektdaten */}
+  const key=`${file.name}|${file.size}|${file.lastModified}`;if(planStand?.f===f&&planStand.key===key)return planStand.e;
+  const e=await planLesen(file);planStand={f,key,e};return e;
+ }catch{return planStand?.f===f?planStand.e:null;}   // gerade nicht lesbar: zuletzt gelesene Skalen, sonst Nutzung aus den Projektdaten
+}
+async function planLesen(file:File):Promise<ResultSettings|null>{
+ const r=JSON.parse(await file.text())?.results;   // Skalen wie in PlanKit geprüft: Farben gelangen ins HTML
+ if(r&&typeof r==='object')return {usage:r.usage==='residential'||r.usage==='industrial'?r.usage:undefined,vds:gueltigeSkalen(r.vds),scales:gueltigeSkalen(r.scales)};
  return null;
 }
 function skala(p:string,u:string):{scale?:Scale;quelle:string}{
@@ -370,7 +383,7 @@ function renderUebersicht(s:Scan){
  $('u-kacheln').innerHTML=gruppen.map(g=>{const n=g.zeilen.length,offen=n-g.mitErgebnis,auff=g.zeilen.filter(auffaellig).length;
   const vorl=g.zeilen.filter(z=>z.vorlaeufig&&!z.konflikt).length,strittig=g.zeilen.filter(z=>z.konflikt&&!z.nichtBeauftragt).length;   // wie zaehler.strittig
   const ausst=g.zeilen.filter(z=>z.ausstehend).length;
-  const teile=[g.gruppe==='Asbest'?`${auff} Asbest nachgewiesen`:auff?`${auff} auffällig`:'',strittig?`${strittig} strittig`:'',vorl?`${vorl} vorläufig`:'',ausst?`${ausst} offen`:'',!offen&&!auff&&!vorl?'alle mit Ergebnis':''].filter(Boolean);
+  const teile=[g.gruppe==='Asbest'&&(auff||g.mitErgebnis)?`${auff} Asbest nachgewiesen`:auff?`${auff} auffällig`:'',strittig?`${strittig} strittig`:'',vorl?`${vorl} vorläufig`:'',ausst?`${ausst} offen`:'',!offen&&!auff&&!vorl?'alle mit Ergebnis':''].filter(Boolean);
   return `<div class="u-kachel"><span class="u-k-name">${esc(GTITEL[g.gruppe])}</span><span class="u-k-zahl">${g.mitErgebnis} / ${n}</span><span class="u-k-text">${esc(teile.join(' · '))}</span></div>`;}).join('');
  const fokusDrin=!!document.activeElement?.closest('#m-tabelle');
  const stelle=ansicht==='stelle';$('u-kopieren').hidden=!stelle;
@@ -437,10 +450,15 @@ function kopierDaten(){
 const kopiertText=(n:number)=>`${n} Zeile${n===1?'':'n'} kopiert – in Excel oder Word einfügen (Strg+V).`;
 /** Hinweise an einem Ergebnis: ausstehend, vorläufig, nicht beauftragt, ⚠ Hinweis. */
 const hinweis=(z:UZeile,q:Zeile|undefined)=>`${z.konflikt?' <small class="u-hw rk-konflikt-tag" title="Zwei verschiedene Prüfberichte haben Werte für diese Probe">⚠ 2 Berichte</small>':''}${z.ausstehend?(z.neu?`<span class="u-aus u-neu" title="Neue Probe – in LabelKit noch keinem Laborauftrag zugeordnet">${NEU}</span>`:'<span class="u-aus">ausstehend</span>'):''}${!z.ausstehend&&z.vorlaeufig?' <small class="u-vorl" title="Nur vorläufiger Prüfbericht – der endgültige Wert kann sich noch ändern">vorläufig</small>':''}${z.nichtBeauftragt?' <small class="u-nb" title="Steht im Prüfbericht, aber nicht im Laborauftrag aus LabelKit">nicht beauftragt</small>':''}${q&&zeilenHinweise(q).length?` <small class="u-hw" title="${esc(zeilenHinweise(q).join(' '))}">⚠ Hinweis</small>`:''}`;
+/** Skala für die Legende in der Einheit der Spalte (2.9.2): Chlorid aus Berichten in mg/m² steht umgerechnet in µg/cm² da, dann auch die Grenzen. */
+function legendeSkala(scale:Scale,z:UZeile):{scale:Scale;u:string;key:string}{
+ const f=z.original?chloridEinheit(z.bewertet!.u):0,s=f?{...scale,cats:scale.cats.map(c=>({...c,from:c.from/f}))}:scale,u=f?z.haupt!.u:z.bewertet!.u;
+ return {scale:s,u,key:[s.name,u,...s.cats.map(c=>c.from.toFixed(4))].join('|')};
+}
 /** Legende einer Probenart (2.0, E13.1): eine Zeile – Skala kurz, Farbpunkte mit Bereich; Kategorienamen und volle Skala im Tooltip. */
 function legendeFuer(g:UGruppe,mitName=false){
  const skalen=new Map<string,{scale:Scale;u:string;quelle:string}>();let bg=false;
- for(const z of g.zeilen)if(z.bewertet){const w=z.bewertet,q=labQualifier(w.r);if(q==='below'||q==='notDetected')bg=true;if(q==='measured'){const k=skala(w.p,w.u);if(k.scale)skalen.set(`${k.scale.name}|${w.u}`,{scale:k.scale,u:w.u,quelle:k.quelle});}}
+ for(const z of g.zeilen)if(z.bewertet){const w=z.bewertet,q=labQualifier(w.r);if(q==='below'||q==='notDetected')bg=true;if(q==='measured'){const k=skala(w.p,w.u);if(k.scale){const l=legendeSkala(k.scale,z);skalen.set(l.key,{...l,quelle:k.quelle});}}}
  const vor=mitName?`<b>${esc(SPALTE_TITEL[g.gruppe])}</b> `:'';
  const leg=(farbe:string,text:string,titel:string,leer=false)=>`<span class="rk-leg" title="${esc(titel)}"><i class="rk-punkt${leer?' leer':''}" style="--c:${farbeSicher(farbe)}" aria-hidden="true"></i>${text}</span>`;
  if(g.gruppe==='Asbest')return `<p class="u-legende">${vor}<span class="rk-skala">Befund wie im Prüfbericht</span>${leg(ASBEST_ROT,'nachgewiesen','Asbest nachgewiesen')}</p>`;
@@ -459,8 +477,9 @@ function mitGeschoss<T>(zeilen:T[],stelle:(z:T)=>string,an:boolean,spalten:numbe
 function ergebnis(gruppe:Gruppe,einheit:string,z:UZeile){
  // K2 (2.2): zwei Berichte, beide Werte wie im Bericht, ohne Bewertung – bis eine Datei aus dem Ordner genommen ist
  if(z.konflikt?.werte.length)return `<span class="rk-w rk-konflikt" title="Zwei verschiedene Prüfberichte – es gilt keiner, bis ${scan?.u.konflikte.some(k=>k.satz&&k.proben.includes(z.label.toUpperCase()))?'mit dem Labor geklärt ist, welcher Bericht gilt (vermutlich doppelt ans Labor)':'eine der Dateien aus „Laborergebnisse“ genommen ist'}">${z.konflikt.werte.map(w=>`<span><span class="u-wert">${w.p?`${esc(shortParameter(w.p))}: `:''}${esc(w.r)}${w.u&&w.u!==einheit?` <small>${esc(w.u)}</small>`:''}</span> <small>${esc(w.bericht)}</small></span>`).join('')}</span>`;
- if(gruppe==='Asbest')return z.befund?(z.befund.gefunden?punktWert(ASBEST_ROT,esc(z.befund.text),'Asbest nachgewiesen',true):`<span class="rk-w">${esc(z.befund.text)}</span>`):'';
+ if(gruppe==='Asbest')return z.befund?(z.befund.gefunden?punktWert(ASBEST_ROT,esc(z.befund.text),'Asbest nachgewiesen',true):`<span class="rk-w">${esc(z.befund.text)}</span>`):z.ausstehend?'':'<span class="u-aus">kein Asbest-Befund im Bericht</span>';
  if(gruppe!=='Weitere'&&!z.haupt)return z.ausstehend?'':`<span class="u-aus">kein ${gruppe==='PAK'?'Σ16-EPA-PAK':'Chlorid'}-Wert im Bericht</span>`;
+ if(gruppe==='Weitere'&&!z.weitere.length)return z.ausstehend?'':'<span class="u-aus">ohne Messwerte</span>';
  if(gruppe==='Weitere')return z.weitere.map(w=>`${esc(shortParameter(w.p))} <span class="u-wert">${esc(w.r)}</span> ${esc(w.u)}`).join(' · ');
  const w=z.haupt!,b=z.bewertet?bewertung(z.bewertet):null,text=`${esc(w.r)}${w.u&&w.u!==einheit?` <small>${esc(w.u)}</small>`:''}`;
  const titel=[b?.text,z.original?`laut Bericht ${z.original}`:''].filter(Boolean).join(' · ');
@@ -535,26 +554,27 @@ function berichtKarte(b:Bericht,storniert:Set<string>){
 // ---- Projekt öffnen ----
 async function neuEinlesen(still=false){
  const f=folder;if(!f)return;const lauf=++laeuft;
- try{const s=await einlesen(f);if(lauf!==laeuft||folder!==f)return;scan=s;render();}
- catch(e){if(lauf===laeuft&&!still)fail(e);}
+ // 2.9.2: Nutzung und Skalen aus PlanKit jedes Mal mit – sonst bleibt die alte Bewertung stehen, wenn sie inzwischen geändert wurden
+ try{const [s,e]=await Promise.all([einlesen(f),planEinstellungen(f)]);if(lauf!==laeuft||folder!==f)return;if(s.nutzung!==undefined)setNutzung(s.nutzung);einstellungen=e;scan=s;render();}
+ catch(e){if(lauf===laeuft&&folder===f&&(!still||(e as DOMException)?.name==='NotFoundError'))fail(e);}
 }
 async function oeffnen(dir:Dir){
  let f:ProjectFolder;try{f=await openFolder(dir);}catch(e){fail(e);return;}
  folder=f;scan=null;einstellungen=null;nachImport=null;aufgeklappt.clear();wahlLokal.clear();mtSicht='';sichtCache=null;($('berichte-block') as HTMLDetailsElement).open=false;$('ordner-frage').hidden=true;render();PROJEKT_URL.setzen(f.name);
  window.MosaikLeiste?.aktualisieren();
- let nutzung:unknown='';try{nutzung=(await readProjectData(f)).nutzung;}catch{/* ohne Projektdaten */}
- if(folder!==f)return;setNutzung(nutzung);   // inzwischen ein anderes Projekt geöffnet
- const e=await planEinstellungen(f);if(folder!==f)return;einstellungen=e;
+ setNutzung('');
  await neuEinlesen();
  void skalenAbgleich().then(()=>{if(folder===f&&scan)render();}).catch(()=>{});
 }
+/** Angefordertes Projekt geht (noch) nicht auf (2.9.2): das bisherige schließen – sonst bleibt es stehen und der Hinweis auf der Startseite verdeckt. */
+function schliessen(){if(!folder)return;folder=null;scan=null;laeuft++;startHinweis('');$('ordner-frage').hidden=true;render();}
 async function ausZentrale(name:string){
  if(!supported()){startHinweis('Dieser Browser kann keine Ordner öffnen. Bitte ResultKit in Chrome oder Edge verwenden.');return;}
  const root=await archiv();
- if(!root){startHinweis(`Projekt „${name}“: Der Archivordner ist in diesem Browser nicht bekannt. Bitte in der Projektzentrale einmal den Archivordner wählen – oder hier den Projektordner öffnen.`);return;}
- const los=async()=>{try{await oeffnen(await root.getDirectoryHandle(name) as Dir);}catch(e){startHinweis((e as DOMException)?.name==='NotFoundError'?`Projekt „${name}“ gibt es im Archivordner „${root.name}“ nicht (mehr) – vielleicht umbenannt oder verschoben. Bitte unten rechts den Projektordner öffnen.`:`Projekt „${name}“ ließ sich nicht öffnen: ${meldung(e)}`);}};
+ if(!root){schliessen();startHinweis(`Projekt „${name}“: Der Archivordner ist in diesem Browser nicht bekannt. Bitte in der Projektzentrale einmal den Archivordner wählen – oder hier den Projektordner öffnen.`);return;}
+ const los=async()=>{try{await oeffnen(await root.getDirectoryHandle(name) as Dir);}catch(e){schliessen();startHinweis((e as DOMException)?.name==='NotFoundError'?`Projekt „${name}“ gibt es im Archivordner „${root.name}“ nicht (mehr) – vielleicht umbenannt oder verschoben. Bitte unten rechts den Projektordner öffnen.`:`Projekt „${name}“ ließ sich nicht öffnen: ${meldung(e)}`);}};
  if(await permission(root)){await los();return;}
- $('ordner-frage-text').innerHTML=`Projekt <b>${esc(name)}</b> aus der Projektzentrale`;$('ordner-frage').hidden=false;rk?.nachRender();
+ schliessen();$('ordner-frage-text').innerHTML=`Projekt <b>${esc(name)}</b> aus der Projektzentrale`;$('ordner-frage').hidden=false;rk?.nachRender();
  $('ordner-erlauben').onclick=async()=>{if(await permission(root,true))await los();else toast('Ohne Zugriff auf den Archivordner kann das Projekt nicht geöffnet werden.',true);};
 }
 function startHinweis(text:string){const p=$('start-hinweis');p.textContent=text;p.hidden=!text;}
@@ -607,7 +627,7 @@ async function uebernehmen(){
   nachImport=null;wahlLokal.clear();toast(`Übernommen: ${standText(u)}. PlanKit und FotoKit verwenden jetzt diesen Stand.`);
   window.MosaikLeiste?.aktualisieren();
  }catch(e){fail(e);}
- finally{beschaeftigt=false;if(folder===f){render();await neuEinlesen();}}
+ finally{beschaeftigt=false;render();if(folder===f)await neuEinlesen();}
 }
 
 // ---- Prüfberichte importieren ----
@@ -615,6 +635,7 @@ interface Vorschau {dateien:File[];report?:LabReport;fehler?:string;hinweise:str
 const gleich=async(a:Blob,b:Blob)=>{if(a.size!==b.size)return false;const [x,y]=await Promise.all([a.arrayBuffer(),b.arrayBuffer()]);const u=new Uint8Array(x),v=new Uint8Array(y);for(let i=0;i<u.length;i++)if(u[i]!==v[i])return false;return true;};
 async function importieren(files:File[]){
  const f=folder;if(!f){toast('Bitte zuerst ein Projekt öffnen.',true);return;}
+ if(beschaeftigt){toast('Einen Moment – ResultKit arbeitet noch. Bitte gleich noch einmal.',true);return;}
  const passend=files.filter(x=>/\.(xml|pdf)$/i.test(x.name));
  if(!passend.length){toast('Bitte Prüfberichte als XML und/oder PDF wählen (Eurofins).',true);return;}
  beschaeftigt=true;render();toast('Berichte werden gelesen …');
@@ -672,7 +693,7 @@ function druckLegende(gruppen:UGruppe[]){
   if(g.gruppe==='Asbest')return g.zeilen.some(z=>z.befund?.gefunden)?`<span class="dr-leg"><b>Asbest</b></span>${leg(ASBEST_ROT,'nachgewiesen',' dr-leg-asb')}`:'';
   if(g.gruppe!=='PAK'&&g.gruppe!=='Chlorid')return '';
   const skalen=new Map<string,{scale:Scale;u:string}>();
-  for(const z of g.zeilen)if(z.bewertet&&labQualifier(z.bewertet.r)==='measured'){const k=skala(z.bewertet.p,z.bewertet.u);if(k.scale)skalen.set(`${k.scale.name}|${z.bewertet.u}`,{scale:k.scale,u:z.bewertet.u});}
+  for(const z of g.zeilen)if(z.bewertet&&labQualifier(z.bewertet.r)==='measured'){const k=skala(z.bewertet.p,z.bewertet.u);if(k.scale){const l=legendeSkala(k.scale,z);skalen.set(l.key,l);}}
   return [...skalen.values()].map(({scale,u})=>`<span class="dr-leg"><b>${esc(SPALTE_TITEL[g.gruppe])}</b>${esc(scale.name.split(' · ')[0])}</span>${scale.cats.map((c,i)=>leg(c.color||UNRATED,esc(rangeText(scale,i,u)))).join('')}`).join('');
  }).filter(Boolean).join('<span class="dr-leg"></span>');
 }
@@ -739,7 +760,7 @@ $('u-tabellen').addEventListener('keydown',e=>{
  else if(e.key==='PageUp'){e.preventDefault();geh(i-10);}
  else if(e.key==='Home'){e.preventDefault();geh(0);}
  else if(e.key==='End'){e.preventDefault();geh(mZeilen.length-1);}
- else if(e.key==='Enter'&&cursor){e.preventDefault();detailUmschalten(cursor);}
+ else if(e.key==='Enter'&&cursor&&!(e.target as HTMLElement).closest('button')){e.preventDefault();detailUmschalten(cursor);}
  else if(e.key==='Escape'){if(cursor&&aufgeklappt.has(`M|${cursor}`)){e.preventDefault();detailUmschalten(cursor);}else if(markiert.size){e.preventDefault();markiert.clear();markierungZeigen();}}
  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();markiert.clear();for(const r of mZeilen)markiert.add(r.key);markierungZeigen();}
 });
@@ -757,7 +778,7 @@ $('btn-import').onclick=$('ablage-wahl').onclick=()=>{wahl.value='';wahl.click()
 wahl.onchange=()=>{const files=[...wahl.files||[]];if(files.length)void importieren(files);};
 let ziehTiefe=0;const hatDateien=(e:DragEvent)=>!!e.dataTransfer?.types.includes('Files');
 window.addEventListener('dragenter',e=>{if(!hatDateien(e)||!folder)return;e.preventDefault();ziehTiefe++;$('ziehen').hidden=false;});
-window.addEventListener('dragover',e=>{if(hatDateien(e)&&folder)e.preventDefault();});
+window.addEventListener('dragover',e=>{if(hatDateien(e))e.preventDefault();});   // auch ohne Projekt: sonst öffnet der Browser die Datei statt ResultKit
 window.addEventListener('dragleave',()=>{if(ziehTiefe&&--ziehTiefe===0)$('ziehen').hidden=true;});
 window.addEventListener('drop',e=>{if(!hatDateien(e))return;e.preventDefault();ziehTiefe=0;$('ziehen').hidden=true;if(!folder){toast('Bitte zuerst ein Projekt öffnen.',true);return;}const files=[...e.dataTransfer!.files];if(files.length)void importieren(files);});
 // Zurück im Fenster (z. B. nach dem Speichern in LabelKit oder dem Ablegen im Explorer): still neu einlesen.
