@@ -66,7 +66,7 @@ try{
   assert.match(await f.textContent(),/Noch nicht vollständig: Auftrag 1 \(14\.08\.\): 13 von 13 ✓ · Auftrag 2 \(22\.08\.\): 0 von 8 · 8 offen\./,'Rückfrage je Auftrag');
   await f.getByRole('button',{name:'Trotzdem übernehmen'}).click();await until(async()=>await art()==='fertig','übernommen');
   const d=JSON.parse(await lies(ERG));
-  assert.equal(d.version,1);assert.equal(d.app.version,'2.9.2');
+  assert.equal(d.version,1);assert.equal(d.app.version,'2.10.0');
   assert.deepEqual(d.auftrag.proben.map(p=>p.auftrag),[...r(1,13).map(()=>'a1'),...r(14,21).map(()=>'a2')]);
   assert.deepEqual(d.offen,r(14,21).map(n=>`P${n}`));assert.equal(d.vollstaendig,false);
  });
@@ -81,9 +81,10 @@ try{
   await schreibe(AUFTRAG,lkDatei());await pause();await einlesen(AR1);
  });
 
+ // Rückfrage „Noch nicht vollständig“ bestätigen
+ const trotzdem=async()=>{await haupt.click();const f=page.locator('#frage-dialog');await f.waitFor();await f.getByRole('button',{name:'Trotzdem übernehmen'}).click();await until(async()=>await art()==='fertig','übernommen');};
  await check('Übernahme ohne Kennung (älteres ResultKit) → „Bitte einmal erneut übernehmen“, Werte ändern sich nicht',async()=>{
   // erst mit dem jetzigen Dateistand übernehmen (die LabelKit-Datei wurde oben neu geschrieben), dann die Kennungen herausnehmen
-  const trotzdem=async()=>{await haupt.click();const f=page.locator('#frage-dialog');await f.waitFor();await f.getByRole('button',{name:'Trotzdem übernehmen'}).click();await until(async()=>await art()==='fertig','übernommen');};
   await trotzdem();
   const d=JSON.parse(await lies(ERG));for(const p of d.auftrag.proben)delete p.auftrag;d.app.version='2.6.1';
   await schreibe(ERG,JSON.stringify(d,null,1));await einlesen(AR1);
@@ -93,12 +94,44 @@ try{
   assert.equal(JSON.parse(await lies(ERG)).auftrag.proben.filter(p=>p.auftrag).length,21);
  });
 
+ await check('2.10: „1.790“ → „Zahl prüfen“ in Kachel, Zeile und Filter; Prüfbericht im Unterordner wird genannt',async()=>{
+  const xml=labXML(r(1,13).map(n=>n===1?{...probe(1),lines:[{p:SUM,r:'1.790',u:U}]}:probe(n)),{code:AR1});
+  await schreibe(`Laborergebnisse/${AR1}.xml`,xml);await schreibe('Laborergebnisse/Nachtrag/AR-500-2026-000002-01.xml',labXML([probe(14)],{code:'AR-500-2026-000002-01'}));
+  await schreibe(`Laborergebnisse/Kopie/${AR1}.xml`,xml);await schreibe('Laborergebnisse/Nachtrag/notiz.txt','x');await pause();await einlesen(AR1);
+  assert.match(await page.locator('.u-kachel').first().textContent(),/1 Zahl prüfen/);
+  const p1=page.locator('.u-gruppe').first().locator('tr.u-zeile',{has:page.getByRole('button',{name:'P1',exact:true})});
+  assert.equal(await p1.locator('.rk-zahl-tag').textContent(),'⚠ Zahl prüfen');assert.equal(await p1.locator('.u-wert').textContent(),'1.790');assert.equal(await p1.locator('.rk-punkt').count(),0,'keine Bewertung');
+  await page.locator('[data-filter="auff"]').click();assert.equal(await p1.count(),1,'unter „Nur auffällige“');
+  if(process.env.AUFTRAG_BILD)await page.screenshot({path:`${process.env.AUFTRAG_BILD}/zahl-pruefen.png`,fullPage:true});
+  await page.locator('[data-filter="alle"]').click();
+  const u=await page.locator('#hinweise .unterordner').textContent();
+  assert.match(u,/^In „Laborergebnisse“ liegt 1 Datei \(XML\/PDF\) in einem Unterordner: „Nachtrag“ \(1\)\./,'Kopie und andere Dateien zählen nicht');
+  if(process.env.AUFTRAG_BILD)await page.screenshot({path:`${process.env.AUFTRAG_BILD}/unterordner.png`});
+ });
+
+ await check('2.10: Prüfberichte entfernt → alte Werte zurücknehmen (Abbrechen ändert nichts, Sicherung bleibt)',async()=>{
+  await trotzdem();const vorher=await lies(ERG);assert.equal(JSON.parse(vorher).berichte.length,1);
+  const xml=await lies(`Laborergebnisse/${AR1}.xml`);
+  await page.evaluate(async ([projekt,name])=>{const d=await (await (await navigator.storage.getDirectory()).getDirectoryHandle(projekt)).getDirectoryHandle('Laborergebnisse');await d.removeEntry(name);},[PROJEKT,`${AR1}.xml`]);
+  await einlesen('Noch keine Prüfberichte');assert.equal(await art(),'warten');
+  const zurueck=page.locator('#rk-neben'),f=page.locator('#frage-dialog');assert.equal(await zurueck.textContent(),'Alte Werte zurücknehmen …');
+  if(process.env.AUFTRAG_BILD)await page.screenshot({path:`${process.env.AUFTRAG_BILD}/zuruecknehmen-karte.png`});
+  await zurueck.click();await f.waitFor();assert.match(await f.textContent(),/keine Messwerte mehr zu dem übernommenen Prüfbericht AR-500-2026-000001-01 \(13 Proben mit Werten\)/);
+  if(process.env.AUFTRAG_BILD)await page.screenshot({path:`${process.env.AUFTRAG_BILD}/zuruecknehmen.png`});
+  await f.getByRole('button',{name:'Abbrechen'}).click();await until(async()=>!await zurueck.isDisabled(),'abgebrochen');assert.equal(await lies(ERG),vorher,'Abbrechen schreibt nichts');
+  await zurueck.click();await f.waitFor();await f.getByRole('button',{name:'Werte zurücknehmen'}).click();await until(async()=>await zurueck.isHidden(),'zurückgenommen');
+  const d=JSON.parse(await lies(ERG));assert.deepEqual(d.berichte,[]);assert.equal(d.vollstaendig,false);assert.deepEqual(d.ersetzt,[{bericht:AR1,durch:[]}]);
+  assert.equal(await lies(ERG.replace('_Ergebnisse.json','_Ergebnisse.vorher.json')),vorher);
+  assert.equal(await art(),'warten');assert.doesNotMatch(await jetzt.textContent(),/Achtung/);
+  await schreibe(`Laborergebnisse/${AR1}.xml`,xml);await pause();await einlesen(AR1);await trotzdem();assert.equal(JSON.parse(await lies(ERG)).berichte.length,1,'Bericht wieder da → normal übernehmen');
+ });
+
  await check('Übernahme einer neueren Fassung → ansehen ja, Übernehmen gesperrt, nichts überschrieben',async()=>{
-  const d=JSON.parse(await lies(ERG));d.app.version='2.10.0';const text=JSON.stringify(d,null,1);
+  const d=JSON.parse(await lies(ERG));d.app.version='2.11.0';const text=JSON.stringify(d,null,1);
   await schreibe(ERG,text);await schreibe(`Laborergebnisse/${AR1}.pdf`,'%PDF-1.4 kein Inhalt');await pause();   // neuer Dateistand: sonst stünde „erneut übernehmen“ da
   await einlesen(AR1);
   assert.equal(await art(),'neuer');assert.equal(await jetzt.locator('h1').textContent(),'Neuere ResultKit-Fassung – bitte die Seite neu laden');
-  assert.match(await jetzt.textContent(),/stammt von ResultKit 2\.10\.0 – neuer als dieses Fenster \(2\.9\.2\)\..*Bitte die Seite neu laden \(Strg\+F5\)\./s);
+  assert.match(await jetzt.textContent(),/stammt von ResultKit 2\.11\.0 – neuer als dieses Fenster \(2\.10\.0\)\..*Bitte die Seite neu laden \(Strg\+F5\)\./s);
   assert.equal(await haupt.textContent(),'Ergebnisse ansehen →');assert.equal(await page.locator('#rk-stand').textContent(),'Übernahme gesperrt');
   assert.equal(await page.getByRole('button',{name:/übernehmen/i}).count(),0,'kein Knopf zum Übernehmen');
   if(process.env.AUFTRAG_BILD)await page.screenshot({path:`${process.env.AUFTRAG_BILD}/neuere-fassung.png`});

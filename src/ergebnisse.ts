@@ -104,8 +104,10 @@ const gross=(s:string)=>s.toUpperCase();
 /** „2026-11-24“ → „24.11.2026“ (sonst unverändert) – Daten in Hinweisen deutsch. */
 const tagDe=(iso:string)=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?`${m[3]}.${m[2]}.${m[1]}`:iso;};
 const HAUPTWERT=/^\s*(?:(?:Summe|Σ)\s*16\s*EPA|Chlorid\b|Asbest)/i;
-/** Wie labNumber (bewertung.ts) „1.790“ oder „1,790“ – Tausenderpunkt oder Dezimalstelle? Wird nicht bewertet (2.7.1: Hinweis an der Probe). */
-const MEHRDEUTIG=/^[1-9]\d{0,2}[.,]\d{3}$/;
+/** Wie labNumber (bewertung.ts) „1.790“ oder „1,790“ (auch „< 1.790“) – Tausenderpunkt oder Dezimalstelle? Wird nicht bewertet
+ *  (2.7.1: Hinweis an der Probe; 2.10.0: „Zahl prüfen“ in Kachel, Tabelle, Filter und Druck). */
+export const mehrdeutig=(r:string)=>/^[<>]?\s*[1-9]\d{0,2}[.,]\d{3}$/.test(tidy(r));
+export const ZAHL_HINWEIS=/: Zahl nicht eindeutig \(/;
 /** Berichtsnummer in Grundnummer und Fassung teilen (ab 2.2, Entscheidung 10.11.2026): echte Eurofins-Nummern enden auf einen
  *  Fassungsblock („AR-…-01“, „-02“); eine Änderung am Bericht gibt die nächste Fassung. Gelesen wird er nur bei Eurofins und nur
  *  als genau zwei Ziffern nach dem letzten Strich. Sonst (anderes Labor, kein Block) ist die ganze Nummer der Grund, Fassung null:
@@ -233,7 +235,7 @@ export function uebersicht(projekt:string,auftrag:LabReport|null,eingaenge:Einga
   for(const a of abweichungen.get(b)?.[norm(s.ref)]||[])z.hinweise.push(`PDF zeigt einen anderen Wert – ${a.text} (Bericht ${b.bericht}). Bitte mit dem unterschriebenen PDF prüfen; berichtigen kann nur das Labor.`);
   for(const w of s.werte||[])z.werte.push({...w,bericht:b.bericht,vorlaeufig:!!b.vorlaeufig});
   // 2.7.1: „1.790“ / „1,790“ ist für die Bewertung mehrdeutig (labNumber → keine Zahl) – kein Farbpunkt, zählt nicht als auffällig. Nur sagen, nie raten.
-  if(!b.ersetztDurch)for(const w of s.werte||[])if(HAUPTWERT.test(w.p)&&MEHRDEUTIG.test(tidy(w.r)))z.hinweise.push(`${w.p} „${tidy(w.r)}“ (Bericht ${b.bericht}): Zahl nicht eindeutig (Tausenderpunkt oder Komma?) – nicht bewertet, bitte im PDF prüfen.`);}
+  if(!b.ersetztDurch)for(const w of s.werte||[])if(HAUPTWERT.test(w.p)&&mehrdeutig(w.r))z.hinweise.push(`${w.p} „${tidy(w.r)}“ (Bericht ${b.bericht}): Zahl nicht eindeutig (Tausenderpunkt oder Komma?) – nicht bewertet, bitte im PDF prüfen.`);}
  // Konflikt an der Probe: welche Parameter, welche Berichte, welche Werte
  for(const z of zeilen.values()){const jeP=new Map<string,typeof z.werte>();
   for(const w of z.werte){const k=tidy(w.p);jeP.set(k,[...(jeP.get(k)||[]),w]);}   // wie der Wertschlüssel: ohne Einheit (o41)
@@ -337,6 +339,18 @@ export function ergebnisDatei(u:Uebersicht,auftrag:LabReport|null,dateien:DateiS
   auftrag:auftrag?{quelle:auftrag.quelle,proben:auftrag.rows.map(r=>({label:r.label,...(r.typ?{typ:r.typ}:{}),ref:r.ref,desc:r.desc,...(r.surface?{surface:r.surface}:{}),...(r.raum?{raum:r.raum}:{}),...(r.auftrag?{auftrag:r.auftrag}:{})}))}:null,
   berichte,ersetzt:u.berichte.filter(b=>b.ersetztDurch).map(b=>({bericht:b.bericht,durch:b.ersetztDurch!})),storniertMitWert:[...(u.storniertMitWert||[])],
   offen:u.zeilen.filter(z=>z.status==='offen'||z.status==='ohneWerte').map(z=>z.label||z.ref),hinweise:[...u.hinweise,...u.zeilen.flatMap(z=>z.hinweise.map(h=>`${z.label||z.ref}: ${h}`))]};
+}
+
+/** Führt die Übernahme noch Messwerte? Ohne sie gibt es nichts zurückzunehmen. */
+export const hatWerte=(d:ErgebnisDatei|null)=>!!d?.berichte.some(b=>b?.proben?.some(s=>s?.werte?.length));
+/** Alte Werte zurücknehmen (2.10.0): Die übernommenen Prüfberichte liegen nicht mehr in „Laborergebnisse“, und kein anderer mit
+ *  Messwerten ist da. Die Datei führt dann keinen Bericht mehr. Die entfallenen Berichte stehen in `ersetzt` ohne
+ *  Nachfolger – daran erkennt PlanKit, dass im Plan noch ihre alten Werte stehen (planHinterResultKit). */
+export function zuruecknahme(alt:ErgebnisDatei,u:Uebersicht,auftrag:LabReport|null,dateien:DateiStand[],app:string,jetzt=new Date()):ErgebnisDatei{
+ const neu=ergebnisDatei(u,auftrag,dateien,app,jetzt);
+ if(hatWerte(neu))throw Error('Es liegen wieder Prüfberichte mit Messwerten im Ordner – bitte „Ergebnisse übernehmen“.');
+ const weg=new Set([...alt.berichte.map(b=>b?.bericht),...(Array.isArray(alt.ersetzt)?alt.ersetzt:[]).map(e=>e?.bericht)].filter((b):b is string=>typeof b==='string'&&!!b.trim()));
+ return {...neu,berichte:[],vollstaendig:false,ersetzt:[...weg].map(bericht=>({bericht,durch:[]}))};
 }
 
 /** Satz für die Sperre beim Übernehmen (ab 2.2). „Doppelt beim Labor“ (ab 2.7.0, R5): neutral, ohne Rat zum Herausnehmen. */

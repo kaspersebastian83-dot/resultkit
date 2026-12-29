@@ -1,7 +1,7 @@
 // „Jetzt dran“: der eine nächste Schritt in ResultKit – aus dem Ordnerstand abgeleitet, ohne Browserteile (in Node testbar).
 // Je Zustand höchstens ein Hauptknopf: Berichte importieren → Ergebnisse übernehmen → (übernommen, nichts zu tun) → erneut übernehmen.
 export type JetztArt='leer'|'warten'|'ohneWerte'|'importiert'|'uebernehmen'|'geaendert'|'unlesbar'|'fertig'|'konflikt'|'neuer';
-export type Aktion='import'|'uebernehmen'|'ansehen'|'hinweise'|'berichte';
+export type Aktion='import'|'uebernehmen'|'ansehen'|'hinweise'|'berichte'|'zuruecknehmen';
 export interface JetztEingabe {
  /** Zeilen der Übersicht (LabelKit-Auftrag ∪ Berichte) */proben:number;
  /** Prüfberichte im Ordner (gelesen), davon gültig: nicht ersetzt und mit Messwerten */berichte:number;gueltig:number;
@@ -12,6 +12,7 @@ export interface JetztEingabe {
   /** übernommen vor 1.13: führt eine in LabelKit stornierte Probe (offen, im Auftrag oder mit Werten) */mitStorniert?:boolean;
   /** übernommen vor 2.2: andere Werte, als die Regel jetzt schreibt (Fassung statt Dateidatum, andere Projekte zählen nicht) */regel?:boolean;
   /** übernommen vor 2.7: ohne den Laborauftrag je Probe aus LabelKit */ohneAuftrag?:boolean;
+  /** ab 2.10: die Übernahme führt keine Messwerte (mehr) */ohneWerte?:boolean;
   /** ab 2.8: Prüfbericht seit der Übernahme von Hand einer anderen Mitteilung zugeordnet (noch nicht übernommen) */zuordnung?:boolean}|null;vorhandenFehler:string;
  /** Versionssperre (ab 2.7.0, R6): vorhandene „_Ergebnisse.json“ stammt von einer neueren Fassung („ResultKit 2.8.0“) – nur ansehen */neuer?:string;
  /** diese Fassung („2.7.0“) – für den Satz der Versionssperre */version?:string;
@@ -27,6 +28,7 @@ export interface Jetzt {art:JetztArt;eyebrow:string;titel:string;text:string;sta
 
 const uhr=(t:string)=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const IMPORT:Knopf={aktion:'import',text:'📥 Berichte importieren'};
+const ZURUECK:Knopf={aktion:'zuruecknehmen',text:'Alte Werte zurücknehmen …'};
 const plural=(n:number,eins:string,mehr:string)=>`${n} ${n===1?eins:mehr}`;
 
 export function jetztDran(e:JetztEingabe):Jetzt{
@@ -36,10 +38,12 @@ export function jetztDran(e:JetztEingabe):Jetzt{
  const basis={eyebrow:'Jetzt dran',chips,ok:false,stand:true};
  if(!e.gueltig){
   // 2.9.2: die übernommenen Berichte sind nicht mehr im Ordner – die Werte gelten in den anderen Apps weiter
-  const alt=e.vorhanden?` Achtung: PlanKit, FotoKit und BerichtKit zeigen noch die Werte der Übernahme vom ${uhr(e.vorhanden.uebernommen)}, bis wieder ein Prüfbericht übernommen wird.`:'';
-  if(!e.proben&&!e.berichte)return {...basis,stand:false,art:'leer',titel:'Prüfberichte importieren',text:'Noch keine Proben und keine Prüfberichte. In LabelKit im Projekt speichern oder hier die Prüfberichte (Eurofins-XML und PDF) importieren.'+alt,haupt:IMPORT};
-  if(e.berichte)return {...basis,art:'ohneWerte',titel:'XML des Prüfberichts ergänzen',text:`Im Ordner liegt kein Prüfbericht mit Messwerten – die Werte kommen aus der XML (Eurofins EOL).${alt}`,haupt:IMPORT};
-  return {...basis,art:'warten',titel:'Beim Labor – noch keine Prüfberichte',text:(e.auftrag?'Die Proben sind beauftragt; sobald die Prüfberichte da sind, hier importieren.':'Kein Laborauftrag aus LabelKit gefunden – Prüfberichte können trotzdem importiert werden.')+alt,haupt:IMPORT};
+  const gilt=!!e.vorhanden&&!e.vorhanden.ohneWerte;
+  const alt=gilt?` Achtung: PlanKit, FotoKit und BerichtKit zeigen noch die Werte der Übernahme vom ${uhr(e.vorhanden!.uebernommen)}${e.neuer?', bis wieder ein Prüfbericht übernommen wird.':'. Sind die Prüfberichte absichtlich entfernt, nimm die alten Werte zurück.'}`:'';
+  const neben=gilt&&!e.neuer?{neben:ZURUECK}:{};   // 2.10.0; Übernahme einer neueren Fassung nie überschreiben (R6)
+  if(!e.proben&&!e.berichte)return {...basis,stand:false,art:'leer',titel:'Prüfberichte importieren',text:'Noch keine Proben und keine Prüfberichte. In LabelKit im Projekt speichern oder hier die Prüfberichte (Eurofins-XML und PDF) importieren.'+alt,haupt:IMPORT,...neben};
+  if(e.berichte)return {...basis,art:'ohneWerte',titel:'XML des Prüfberichts ergänzen',text:`Im Ordner liegt kein Prüfbericht mit Messwerten – die Werte kommen aus der XML (Eurofins EOL).${alt}`,haupt:IMPORT,...neben};
+  return {...basis,art:'warten',titel:'Beim Labor – noch keine Prüfberichte',text:(e.auftrag?'Die Proben sind beauftragt; sobald die Prüfberichte da sind, hier importieren.':'Kein Laborauftrag aus LabelKit gefunden – Prüfberichte können trotzdem importiert werden.')+alt,haupt:IMPORT,...neben};
  }
  // R6 (2.7.0): Übernahme einer neueren Fassung – ansehen ja, nie überschreiben (auch nicht nach einem Konflikt oder mit „Erneut übernehmen“)
  if(e.neuer)return {...basis,art:'neuer',titel:'Neuere ResultKit-Fassung – bitte die Seite neu laden',

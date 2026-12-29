@@ -96,4 +96,12 @@ ok('2.7 R5: „doppelt beim Labor“ → neutraler Satz statt „Nimm die falsch
  const r=j({konflikte:[{berichte:['AR-1-01','AR-2-01'],proben:['P1'],satz:'P1 (Auftrag 1) stehen in AR-1-01 und in AR-2-01 – vermutlich gingen sie doppelt ans Labor. … bis dahin übernimmt ResultKit nichts.'}]});
  assert.equal(r.art,'konflikt');assert.doesNotMatch(r.text,/Nimm die falsche Datei/);assert.match(r.text,/^P1 \(Auftrag 1\) stehen in/);assert.equal(r.haupt.aktion,'berichte');
 });
+ok('2.10: übernommene Berichte entfernt → „Alte Werte zurücknehmen …“; nicht ohne Werte, nicht bei neuerer Fassung',()=>{
+ const v={stand:'S0',uebernommen:'2026-11-27T10:00:00Z',vollstaendig:true};
+ for(const x of [{berichte:0,gueltig:0},{gueltig:0},{proben:0,berichte:0,gueltig:0}]){
+  const r=j({...x,vorhanden:v});assert.deepEqual(knoepfe(r),['import','zuruecknehmen']);assert.match(r.text,/zeigen noch die Werte der Übernahme vom .*nimm die alten Werte zurück\.$/);
+  const leer=j({...x,vorhanden:{...v,ohneWerte:true}});assert.deepEqual(knoepfe(leer),['import',undefined]);assert.doesNotMatch(leer.text,/Achtung/);
+  assert.deepEqual(knoepfe(j({...x,vorhanden:v,neuer:'ResultKit 9.0.0'})),['import',undefined]);}
+ assert.notEqual(j({vorhanden:v}).neben?.aktion,'zuruecknehmen','andere Berichte da: erneut übernehmen');
+});
 console.log(`${n} Prüfungen „Jetzt dran“ bestanden`);
