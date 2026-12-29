@@ -52,7 +52,9 @@ export class Oberflaeche {
     <li><b>Ergebnisse übernehmen.</b> Der große Knopf unten rechts schreibt die geltenden Werte nach „_Ergebnisse.json“ – erst dann sehen PlanKit, FotoKit und die Projektzentrale die Werte. Kommen weitere Berichte: importieren und erneut übernehmen. Danach führt „Weiter“ zum Probenplan.</li>
    </ol>
    <p>Unter <b>„Mehr …“</b> unten links: Prüfberichte zeigen, Ansicht „Nach Stelle“ (eine Zeile je Probenahmestelle, PAK und Chlorid nebeneinander) oder „Je Probenart“, Ordner neu einlesen, anderes Projekt öffnen, Handbuch, Rückmeldung.</p>
-   <h3 id="rk-aenderungen">Neu in ResultKit 2.9.1 · 28.12.2026</h3>
+   <h3 id="rk-aenderungen">Neu in ResultKit 2.9.2 · 29.12.2026</h3>
+   <p><b>Fehler behoben:</b> Die Legende für Chlorid steht jetzt in derselben Einheit wie die Spalte (µg/cm²), auch auf der Druckseite. Lässt sich ein Projekt aus der Projektzentrale nicht öffnen, bleibt nicht mehr das vorherige stehen. Eine geänderte Nutzung oder Skala gilt nach „Ordner neu einlesen“ sofort. Sind alle übernommenen Prüfberichte aus dem Ordner genommen, steht dort, dass die anderen Apps noch die alten Werte zeigen. Meldungen bei umbenannten Ordnern oder gesperrten Dateien sind auf Deutsch.</p>
+   <h3>Neu in ResultKit 2.9.1 · 28.12.2026</h3>
    <p><b>Asbestgehalt „0 %“:</b> Steht im Prüfbericht als Asbestgehalt „0 %“, gilt die Probe als „kein Asbest nachgewiesen“ – jetzt in allen Spektron-Apps gleich. Nennt der Prüfbericht eine Asbestart (z. B. Chrysotil), bleibt es „nachgewiesen“.</p>
    <h3>Neu in ResultKit 2.9.0 · 15.12.2026</h3>
    <p><b>Eigene Asbest-Nummern:</b> Führt LabelKit (ab 5.12.0) die Asbestproben eines Projekts als A1, A2 …, heißen sie auch in ResultKit so. Ein Prüfbericht mit „Probe A1“ füllt genau diese Probe – nicht P1. PAK, Chlorid und Sonstige behalten ihre Nummern P1, P2 …; in Listen steht „P1–P8, A1–A3“. Ohne A-Nummern in LabelKit alles wie bisher.</p>

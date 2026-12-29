@@ -35,9 +35,11 @@ export function jetztDran(e:JetztEingabe):Jetzt{
  if(e.hinweise)chips.push({text:`⚠ ${plural(e.hinweise,'Hinweis','Hinweise')}`,art:'warn',aktion:'hinweise'});
  const basis={eyebrow:'Jetzt dran',chips,ok:false,stand:true};
  if(!e.gueltig){
-  if(!e.proben&&!e.berichte)return {...basis,stand:false,art:'leer',titel:'Prüfberichte importieren',text:'Noch keine Proben und keine Prüfberichte. In LabelKit im Projekt speichern oder hier die Prüfberichte (Eurofins-XML und PDF) importieren.',haupt:IMPORT};
-  if(e.berichte)return {...basis,art:'ohneWerte',titel:'XML des Prüfberichts ergänzen',text:`Im Ordner liegt kein Prüfbericht mit Messwerten – die Werte kommen aus der XML (Eurofins EOL).`,haupt:IMPORT};
-  return {...basis,art:'warten',titel:'Beim Labor – noch keine Prüfberichte',text:e.auftrag?'Die Proben sind beauftragt; sobald die Prüfberichte da sind, hier importieren.':'Kein Laborauftrag aus LabelKit gefunden – Prüfberichte können trotzdem importiert werden.',haupt:IMPORT};
+  // 2.9.2: die übernommenen Berichte sind nicht mehr im Ordner – die Werte gelten in den anderen Apps weiter
+  const alt=e.vorhanden?` Achtung: PlanKit, FotoKit und BerichtKit zeigen noch die Werte der Übernahme vom ${uhr(e.vorhanden.uebernommen)}, bis wieder ein Prüfbericht übernommen wird.`:'';
+  if(!e.proben&&!e.berichte)return {...basis,stand:false,art:'leer',titel:'Prüfberichte importieren',text:'Noch keine Proben und keine Prüfberichte. In LabelKit im Projekt speichern oder hier die Prüfberichte (Eurofins-XML und PDF) importieren.'+alt,haupt:IMPORT};
+  if(e.berichte)return {...basis,art:'ohneWerte',titel:'XML des Prüfberichts ergänzen',text:`Im Ordner liegt kein Prüfbericht mit Messwerten – die Werte kommen aus der XML (Eurofins EOL).${alt}`,haupt:IMPORT};
+  return {...basis,art:'warten',titel:'Beim Labor – noch keine Prüfberichte',text:(e.auftrag?'Die Proben sind beauftragt; sobald die Prüfberichte da sind, hier importieren.':'Kein Laborauftrag aus LabelKit gefunden – Prüfberichte können trotzdem importiert werden.')+alt,haupt:IMPORT};
  }
  // R6 (2.7.0): Übernahme einer neueren Fassung – ansehen ja, nie überschreiben (auch nicht nach einem Konflikt oder mit „Erneut übernehmen“)
  if(e.neuer)return {...basis,art:'neuer',titel:'Neuere ResultKit-Fassung – bitte die Seite neu laden',

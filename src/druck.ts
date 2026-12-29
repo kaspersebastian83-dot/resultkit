@@ -102,8 +102,9 @@ function zelle(g:UGruppe,z:UZeile|undefined,mehrere:boolean,bewerte:Bewerte){
  if(!z)return '<td class="dr-w dr-leer"></td>';
  const p=mehrere?` <small class="dr-p">${esc(z.label)}</small>`:'';
  if(z.ausstehend)return `<td class="dr-w dr-aus">${z.neu?'noch nicht beim Labor':'ausstehend'}${p}</td>`;
- if(g.gruppe==='Asbest'){if(!z.befund)return `<td class="dr-w dr-aus">–${p}</td>`;
+ if(g.gruppe==='Asbest'){if(!z.befund)return `<td class="dr-w dr-aus">kein Asbest-Befund${p}</td>`;
   return `<td class="dr-w dr-asb${z.befund.gefunden?' dr-asb-ja':''}"${z.befund.gefunden?` style="--c:${ASBEST_ROT}"`:''}>${esc(z.befund.text)}${p}</td>`;}
+ if(g.gruppe==='Weitere'&&!z.weitere.length)return `<td class="dr-w dr-aus">ohne Messwerte${p}</td>`;
  if(g.gruppe==='Weitere')return `<td class="dr-w dr-text">${z.weitere.map(w=>`${esc(w.p)} ${esc(w.r)}${w.u?` ${esc(w.u)}`:''}`).join(' · ')}${p}</td>`;
  if(!z.haupt)return `<td class="dr-w dr-aus">kein ${g.gruppe==='PAK'?'Σ16-Wert':'Chlorid-Wert'}${p}</td>`;
  const b=z.bewertet?bewerte(z.bewertet):null,f=b&&b.index>=0?farbe(b.farbe):'';

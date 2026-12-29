@@ -274,7 +274,7 @@ export function uebersicht(projekt:string,auftrag:LabReport|null,eingaenge:Einga
 export function standText(u:Uebersicht){
  const je=auftragStandText(u);if(je)return je;
  const z=u.zaehler,teile:string[]=[];
- if(z.erwartet!==null)teile.push(`${z.ergebnis} von ${z.erwartet} Proben mit Ergebnis`);else teile.push(`${z.ergebnis} Proben mit Ergebnis`);
+ if(z.erwartet!==null)teile.push(`${z.ergebnis} von ${z.erwartet} Proben mit Ergebnis`);else teile.push(`${z.ergebnis} ${z.ergebnis===1?'Probe':'Proben'} mit Ergebnis`);
  if(z.strittig)teile.push(`${z.strittig} strittig`);if(z.vorlaeufig)teile.push(`${z.vorlaeufig} nur vorläufig`);if(z.offen)teile.push(`${z.offen} offen`);if(z.nichtBeauftragt)teile.push(`${z.nichtBeauftragt} nicht beauftragt`);
  return teile.join(' · ');
 }
