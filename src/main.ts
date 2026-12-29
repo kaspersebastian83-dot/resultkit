@@ -11,7 +11,7 @@ import {Oberflaeche} from './oberflaeche';
 import {skalenAbgleich} from './skalen-archiv.js';
 import {readLabFiles,readLabGroup,reportWarnings,projektnummerIn,type LabReport} from './labreport';
 import {labelkitReport} from './labelkit';
-import {uebersicht,standText,vollstaendig,ergebnisDatei,berichtsFassung,liesErgebnisDatei,ohneLage,ohneNwg,mitStorniert,regelGeaendert,ohneAuftrag,neuereFassung,konfliktText,standKennung,DATEI,type Uebersicht,type Eingang,type DateiStand,type ErgebnisDatei,type Zeile,type Bericht,type Status} from './ergebnisse';
+import {uebersicht,standText,vollstaendig,ergebnisDatei,zuruecknahme,hatWerte,ZAHL_HINWEIS,berichtsFassung,liesErgebnisDatei,ohneLage,ohneNwg,mitStorniert,regelGeaendert,ohneAuftrag,neuereFassung,konfliktText,standKennung,DATEI,type Uebersicht,type Eingang,type DateiStand,type ErgebnisDatei,type Zeile,type Bericht,type Status} from './ergebnisse';
 import {archiv,permission,findSubdir,fileInfo,listFiles,writeFile,readProjectData,openFolder,projectDirOf,pickFolder,supported,LABOR,AUFTRAEGE,PLAENE,type Dir,type ProjectFolder} from './ordner';
 import {ort,ortZumSchreiben,zweiOrteZeilen,planDatei,labelkitDatei} from './so';
 import {labQualifier,labNumber,rate,scaleFor,scaleKey,fromShared,shortParameter,setNutzung,getNutzung,usageFromNutzung,autoColors,rangeText,chloridEinheit,ink,farbeSicher,gueltigeSkalen,BELOW_LIMIT,NOT_DETECTED,NOT_DETERMINED,UNRATED} from './bewertung';
@@ -21,7 +21,7 @@ import {jetztDran,type Aktion,type Chip,type Knopf} from './jetzt';
 import {druckModell,druckHtml,type DruckKopf,type Bewerte} from './druck';
 import {mitteilungenAus,zuordnen,mtName,autoText,type MtEintrag,type Zuordnung} from './mitteilung';
 
-export const APP_VERSION='2.9.2';
+export const APP_VERSION='2.10.0';
 const VORHER='_Ergebnisse.vorher.json';
 
 // ---- Projektübergabe: #projekt=<Ordnername> (Spektron-Leiste, Projektzentrale); alte ?projekt-Links werden bereinigt ----
@@ -112,13 +112,29 @@ function frage(titel:string,text:string,wahl:string[]):Promise<string>{return ne
 
 // ---- Zustand ----
 /** ms (ab 2.8.0): Mitteilungen aus _Projekt.json (Projektzentrale) – leer bei nur einer Mitteilung oder nicht lesbaren Projektdaten. */
-interface Scan {auftrag:LabReport|null;auftragDatei:DateiStand|null;auftragFehler:string;eingaenge:Eingang[];fehler:{name:string;text:string}[];dateien:DateiStand[];stand:string;u:Uebersicht;vorhanden:ErgebnisDatei|null;vorhandenText:string|null;vorhandenFehler:string;ohneOrdner:boolean;zweiOrte:string[];ms:MtEintrag[];/** Nutzung aus _Projekt.json; undefined = Projektdaten gerade nicht lesbar */nutzung?:unknown}
+interface Scan {auftrag:LabReport|null;auftragDatei:DateiStand|null;auftragFehler:string;eingaenge:Eingang[];fehler:{name:string;text:string}[];dateien:DateiStand[];stand:string;u:Uebersicht;vorhanden:ErgebnisDatei|null;vorhandenText:string|null;vorhandenFehler:string;ohneOrdner:boolean;zweiOrte:string[];/** Hinweis auf Dateien in Unterordnern von „Laborergebnisse“ ('' = keine) */unterordner:string;ms:MtEintrag[];/** Nutzung aus _Projekt.json; undefined = Projektdaten gerade nicht lesbar */nutzung?:unknown}
 let folder:ProjectFolder|null=null,scan:Scan|null=null,einstellungen:ResultSettings|null=null,laeuft=0,beschaeftigt=false;
 /** Gelesene Berichte je Dateistand – PDFs werden nicht bei jedem Einlesen neu ausgewertet. */
 /** Eine gelesene Gruppe kann (bei XML und PDF gleichen Namens aus verschiedenen Berichten) zwei Berichte ergeben. */
 interface Gelesen {report?:LabReport;fehler?:string;namen:string[]}
 const cache=new WeakMap<ProjectFolder,Map<string,Gelesen[]>>();   // je geöffnetem Projekt – ein spät fertiges Einlesen von A landet nie im Cache von B (F07)
 
+/** Prüfberichte in Unterordnern von „Laborergebnisse“ (2.10.0): ResultKit liest nur den Ordner selbst (wie die anderen Apps) – sagen
+ *  statt still übergehen. Nur Namen; eine Kopie (gleicher Name, gleiche Größe) der Datei darüber zählt nicht. Bis zu drei Ebenen. */
+async function unterordnerZeile(labor:Dir,oben:DateiStand[]):Promise<string>{
+ const groesse=new Map(oben.map(d=>[d.name.normalize('NFC').toLowerCase(),d.size])),je:{pfad:string;n:number}[]=[];
+ const lesen=async(d:Dir,pfad:string,tiefe:number):Promise<void>=>{let n=0;
+  for await(const h of d.values()){
+   if(h.kind==='directory'){if(tiefe<3)await lesen(h as Dir,`${pfad}/${h.name}`,tiefe+1);continue;}
+   if(!/\.(xml|pdf)$/i.test(h.name))continue;
+   const da=groesse.get(h.name.normalize('NFC').toLowerCase());if(da!==undefined&&(await (h as FileSystemFileHandle).getFile()).size===da)continue;
+   n++;}
+  if(n)je.push({pfad,n});};
+ try{for await(const h of labor.values())if(h.kind==='directory')await lesen(h as Dir,h.name,1);}catch{/* nur ein Hinweis – das Einlesen läuft weiter */}
+ if(!je.length)return '';
+ je.sort((a,b)=>a.pfad.localeCompare(b.pfad,'de',{numeric:true}));const n=je.reduce((s,x)=>s+x.n,0);
+ return `In „${LABOR}“ ${n===1?'liegt 1 Datei':`liegen ${n} Dateien`} (XML/PDF) in ${je.length===1?'einem Unterordner':'Unterordnern'}: ${je.slice(0,4).map(x=>`„${x.pfad}“ (${x.n})`).join(', ')}${je.length>4?` und ${je.length-4} weitere`:''}. ResultKit liest nur Dateien direkt in „${LABOR}“. Soll ein Prüfbericht davon gelten, verschiebe ihn dorthin oder importiere ihn hier.`;
+}
 async function einlesen(f:ProjectFolder):Promise<Scan>{
  let berichteCache=cache.get(f);if(!berichteCache){berichteCache=new Map();cache.set(f,berichteCache);}
  const labor=await findSubdir(f.dir,LABOR),lk=await ort(f.dir,'labelkit'),auftraege=lk.dir;   // LabelKit-Datei: „Laboraufträge“ oder „_Spektron/LabelKit“
@@ -138,6 +154,7 @@ async function einlesen(f:ProjectFolder):Promise<Scan>{
   if(h.kind!=='file'||!/\.(xml|pdf)$/i.test(h.name))continue;
   const file=await (h as FileSystemFileHandle).getFile();dateien.push({name:h.name,size:file.size,t:file.lastModified});
   const key=h.name.replace(/\.(xml|pdf)$/i,'').normalize('NFC').toLowerCase();gruppen.set(key,[...(gruppen.get(key)||[]),{file,name:h.name}]);}
+ const unterordner=labor?await unterordnerZeile(labor,dateien):'';
  const eingaenge:Eingang[]=[],fehler:{name:string;text:string}[]=[];
  for(const gruppe of [...gruppen.values()].sort((a,b)=>a[0].name.localeCompare(b[0].name,'de',{numeric:true}))){
   const key=gruppe.map(g=>`${g.name}|${g.file.size}|${g.file.lastModified}`).sort().join('\n');let r=berichteCache.get(key);
@@ -151,7 +168,7 @@ async function einlesen(f:ProjectFolder):Promise<Scan>{
  if(ablage){try{const file=await fileInfo(ablage,DATEI);if(file){vorhandenText=await file.text();vorhanden=liesErgebnisDatei(vorhandenText);}}catch(e){vorhandenFehler=meldung(e);}}
  const zweiOrte=[...await zweiOrteZeilen(f.dir,['resultkit','labelkit','plankit','projekt']),...(lkZeile?[lkZeile]:[])];   // K1: Dateien an zwei Orten; Audit m1: fremde LabelKit-Datei
  let ms:MtEintrag[]=[],nutzung:unknown;try{const pj=await readProjectData(f);nutzung=pj.nutzung??'';ms=mitteilungenAus(pj);}catch{/* Projektdaten nicht lesbar: ohne Trennung wie bis 2.7 */}
- return {auftrag,auftragDatei,auftragFehler,eingaenge,fehler,dateien:alle,stand:standKennung(alle),u:uebersicht(f.nr,auftrag,eingaenge),vorhanden,vorhandenText,vorhandenFehler,ohneOrdner:!labor,zweiOrte,ms,nutzung};
+ return {auftrag,auftragDatei,auftragFehler,eingaenge,fehler,dateien:alle,stand:standKennung(alle),u:uebersicht(f.nr,auftrag,eingaenge),vorhanden,vorhandenText,vorhandenFehler,ohneOrdner:!labor,zweiOrte,unterordner,ms,nutzung};
 }
 
 /** Bewertungsregel wie in PlanKit/FotoKit: Einstellungen der Ergebniskarte aus dem Probenplan, sonst Nutzung aus _Projekt.json. */
@@ -322,7 +339,7 @@ function renderJetzt(s:Scan){
  const gueltig=s.u.berichte.filter(b=>!b.ersetztDurch&&!b.ohneWerte&&!b.fremdProjekt).length;
  // Berichte anderer Projekte zählen für „Jetzt dran“ nicht (nur solche im Ordner: wie „noch keine Berichte“)
  const j=jetztDran({proben:s.u.zeilen.length,berichte:s.u.berichte.filter(b=>!b.fremdProjekt).length,gueltig,auftrag:!!s.auftrag,stand:s.stand,
-  vorhanden:s.vorhanden?{stand:s.vorhanden.stand,uebernommen:s.vorhanden.uebernommen,vollstaendig:s.vorhanden.vollstaendig,ohneLage:ohneLage(s.vorhanden,s.auftrag),ohneNwg:ohneNwg(s.vorhanden,s.u),mitStorniert:mitStorniert(s.vorhanden,s.u),regel:regelGeaendert(s.vorhanden,s.u),ohneAuftrag:ohneAuftrag(s.vorhanden,s.auftrag),zuordnung:zuordnungGeaendert(s)}:null,vorhandenFehler:s.vorhandenFehler,konflikte:s.u.konflikte,
+  vorhanden:s.vorhanden?{stand:s.vorhanden.stand,uebernommen:s.vorhanden.uebernommen,vollstaendig:s.vorhanden.vollstaendig,ohneLage:ohneLage(s.vorhanden,s.auftrag),ohneNwg:ohneNwg(s.vorhanden,s.u),mitStorniert:mitStorniert(s.vorhanden,s.u),regel:regelGeaendert(s.vorhanden,s.u),ohneAuftrag:ohneAuftrag(s.vorhanden,s.auftrag),zuordnung:zuordnungGeaendert(s),ohneWerte:!hatWerte(s.vorhanden)}:null,vorhandenFehler:s.vorhandenFehler,konflikte:s.u.konflikte,
   neuer:neuereFassung(s.vorhandenText,APP_VERSION),version:APP_VERSION,
   hinweise:hinweisZahl(s),importiert:nachImport});
  letzteJetzt=j;
@@ -338,6 +355,7 @@ function renderHinweise(s:Scan){
  const liste=ordnerHinweise(s);
  // K1: eigene, immer sichtbare Zeile (nicht in den aufklappbaren Hinweisen der Proben)
  $('hinweise').innerHTML=(s.zweiOrte.length?`<div class="hinweis-liste zwei-orte" role="status">${s.zweiOrte.map(h=>`<p>${esc(h)}</p>`).join('')}</div>`:'')+
+  (s.unterordner?`<div class="hinweis-liste unterordner" role="note"><p>${esc(s.unterordner)}</p></div>`:'')+
   (liste.length?`<div class="hinweis-liste" role="note">${liste.map(h=>`<p>${esc(h)}</p>`).join('')}</div>`:'');
 }
 /** „⚠ Hinweise“: Proben und Berichte mit Hinweisen aufklappen und zum ersten springen. */
@@ -349,7 +367,7 @@ function hinweiseZeigen(){
  if(s.u.berichte.some(b=>berichtHinweise(b).length))($('berichte-block') as HTMLDetailsElement).open=true;
  if(filter!=='alle'){filter='alle';merke('filter',filter);}
  renderUebersicht(s);
- const ziel=document.querySelector('#hinweise .hinweis-liste')||document.querySelector('.u-detail .u-hinweise')||document.querySelector('#berichte .bericht-hinweise');
+ const ziel=document.querySelector('#hinweise .hinweis-liste:not(.unterordner)')||document.querySelector('.u-detail .u-hinweise')||document.querySelector('#berichte .bericht-hinweise');
  ziel?.scrollIntoView({behavior:'smooth',block:'center'});
 }
 
@@ -372,6 +390,8 @@ const ASBEST_ROT='#d0453a';
 /** 2.0 (E13): Wert mit kleinem Farbpunkt statt farbiger Pille; auffällig fett, < BG / n. n. als leerer Punkt. */
 const punktWert=(farbe:string,inhalt:string,titel='',auff=false,leer=false)=>`<span class="rk-w${auff?' auff':''}" style="--c:${farbeSicher(farbe)}"${titel?` title="${esc(titel)}"`:''}><i class="rk-punkt${leer?' leer':''}" aria-hidden="true"></i>${inhalt}</span>`;
 const auffaellig=(z:UZeile)=>!!(z.befund?.gefunden||(z.bewertet&&(bewertung(z.bewertet)?.index??0)>0));
+/** Filter „Nur auffällige“ (2.10.0): auch eine nicht eindeutige Zahl – sie könnte auffällig sein. */
+const zuPruefen=(z:UZeile)=>auffaellig(z)||!!z.unklar;
 const GTITEL:Record<Gruppe,string>={PAK:'PAK',Chlorid:'Chlorid',Asbest:'Asbest',Weitere:'Weitere Proben'};
 /** Zeile der Prüfung zu einer Zeile der Übersicht (gleiche Bezeichnung). */
 function quelleVon(s:Scan,z:UZeile):Zeile|undefined{return s.u.zeilen.find(x=>(x.label||x.ref)===z.label);}
@@ -382,8 +402,8 @@ function renderUebersicht(s:Scan){
  if(!gruppen.length){$('u-kacheln').innerHTML='';$('u-tabellen').innerHTML='';return;}
  $('u-kacheln').innerHTML=gruppen.map(g=>{const n=g.zeilen.length,offen=n-g.mitErgebnis,auff=g.zeilen.filter(auffaellig).length;
   const vorl=g.zeilen.filter(z=>z.vorlaeufig&&!z.konflikt).length,strittig=g.zeilen.filter(z=>z.konflikt&&!z.nichtBeauftragt).length;   // wie zaehler.strittig
-  const ausst=g.zeilen.filter(z=>z.ausstehend).length;
-  const teile=[g.gruppe==='Asbest'&&(auff||g.mitErgebnis)?`${auff} Asbest nachgewiesen`:auff?`${auff} auffällig`:'',strittig?`${strittig} strittig`:'',vorl?`${vorl} vorläufig`:'',ausst?`${ausst} offen`:'',!offen&&!auff&&!vorl?'alle mit Ergebnis':''].filter(Boolean);
+  const ausst=g.zeilen.filter(z=>z.ausstehend).length,unklar=g.zeilen.filter(z=>z.unklar).length;
+  const teile=[g.gruppe==='Asbest'&&(auff||g.mitErgebnis)?`${auff} Asbest nachgewiesen`:auff?`${auff} auffällig`:'',unklar?`${unklar} Zahl${unklar===1?'':'en'} prüfen`:'',strittig?`${strittig} strittig`:'',vorl?`${vorl} vorläufig`:'',ausst?`${ausst} offen`:'',!offen&&!auff&&!vorl&&!unklar?'alle mit Ergebnis':''].filter(Boolean);
   return `<div class="u-kachel"><span class="u-k-name">${esc(GTITEL[g.gruppe])}</span><span class="u-k-zahl">${g.mitErgebnis} / ${n}</span><span class="u-k-text">${esc(teile.join(' · '))}</span></div>`;}).join('');
  const fokusDrin=!!document.activeElement?.closest('#m-tabelle');
  const stelle=ansicht==='stelle';$('u-kopieren').hidden=!stelle;
@@ -409,7 +429,7 @@ let ansicht:'stelle'|'art'=merke('ansicht')==='art'?'art':'stelle';
 let msort:{s:MSpalte;auf:boolean}=(()=>{try{const v=JSON.parse(merke('msort')||'null');if(v&&['probe','stelle','PAK','Chlorid','Asbest','Weitere'].includes(v.s)&&typeof v.auf==='boolean')return v;}catch{/* alt */}return {s:'stelle',auf:true};})();
 let mZeilen:MZeile[]=[],mGruppen:UGruppe[]=[],cursor:string|null=null,anker:string|null=null;
 const markiert=new Set<string>();
-const mFilter=(r:MZeile)=>filter==='offen'?Object.values(r.zellen).some(z=>z!.ausstehend):filter==='auff'?Object.values(r.zellen).some(z=>auffaellig(z!)):true;
+const mFilter=(r:MZeile)=>filter==='offen'?Object.values(r.zellen).some(z=>z!.ausstehend):filter==='auff'?Object.values(r.zellen).some(z=>zuPruefen(z!)):true;
 function mTabelle(s:Scan,gruppen:UGruppe[]){
  mGruppen=gruppen;
  mZeilen=sortiereMatrix(matrix(gruppen),msort.s,msort.auf).filter(mFilter);
@@ -449,7 +469,7 @@ function kopierDaten(){
 }
 const kopiertText=(n:number)=>`${n} Zeile${n===1?'':'n'} kopiert – in Excel oder Word einfügen (Strg+V).`;
 /** Hinweise an einem Ergebnis: ausstehend, vorläufig, nicht beauftragt, ⚠ Hinweis. */
-const hinweis=(z:UZeile,q:Zeile|undefined)=>`${z.konflikt?' <small class="u-hw rk-konflikt-tag" title="Zwei verschiedene Prüfberichte haben Werte für diese Probe">⚠ 2 Berichte</small>':''}${z.ausstehend?(z.neu?`<span class="u-aus u-neu" title="Neue Probe – in LabelKit noch keinem Laborauftrag zugeordnet">${NEU}</span>`:'<span class="u-aus">ausstehend</span>'):''}${!z.ausstehend&&z.vorlaeufig?' <small class="u-vorl" title="Nur vorläufiger Prüfbericht – der endgültige Wert kann sich noch ändern">vorläufig</small>':''}${z.nichtBeauftragt?' <small class="u-nb" title="Steht im Prüfbericht, aber nicht im Laborauftrag aus LabelKit">nicht beauftragt</small>':''}${q&&zeilenHinweise(q).length?` <small class="u-hw" title="${esc(zeilenHinweise(q).join(' '))}">⚠ Hinweis</small>`:''}`;
+const hinweis=(z:UZeile,q:Zeile|undefined)=>{const rest=q?zeilenHinweise(q).filter(h=>!(z.unklar&&ZAHL_HINWEIS.test(h))):[];return `${z.unklar?' <small class="u-hw rk-zahl-tag" title="Tausenderpunkt oder Komma? ResultKit rät nicht und bewertet den Wert nicht – bitte im PDF des Prüfberichts nachsehen">⚠ Zahl prüfen</small>':''}${z.konflikt?' <small class="u-hw rk-konflikt-tag" title="Zwei verschiedene Prüfberichte haben Werte für diese Probe">⚠ 2 Berichte</small>':''}${z.ausstehend?(z.neu?`<span class="u-aus u-neu" title="Neue Probe – in LabelKit noch keinem Laborauftrag zugeordnet">${NEU}</span>`:'<span class="u-aus">ausstehend</span>'):''}${!z.ausstehend&&z.vorlaeufig?' <small class="u-vorl" title="Nur vorläufiger Prüfbericht – der endgültige Wert kann sich noch ändern">vorläufig</small>':''}${z.nichtBeauftragt?' <small class="u-nb" title="Steht im Prüfbericht, aber nicht im Laborauftrag aus LabelKit">nicht beauftragt</small>':''}${rest.length?` <small class="u-hw" title="${esc(rest.join(' '))}">⚠ Hinweis</small>`:''}`;};
 /** Skala für die Legende in der Einheit der Spalte (2.9.2): Chlorid aus Berichten in mg/m² steht umgerechnet in µg/cm² da, dann auch die Grenzen. */
 function legendeSkala(scale:Scale,z:UZeile):{scale:Scale;u:string;key:string}{
  const f=z.original?chloridEinheit(z.bewertet!.u):0,s=f?{...scale,cats:scale.cats.map(c=>({...c,from:c.from/f}))}:scale,u=f?z.haupt!.u:z.bewertet!.u;
@@ -488,7 +508,7 @@ function ergebnis(gruppe:Gruppe,einheit:string,z:UZeile){
 function uTabelle(s:Scan,g:UGruppe,nach:'ort'|'nr'){
  const berichte=s.u.berichte;
  let zeilen=sortiere(g.zeilen,nach);
- if(filter==='offen')zeilen=zeilen.filter(z=>z.ausstehend);else if(filter==='auff')zeilen=zeilen.filter(auffaellig);
+ if(filter==='offen')zeilen=zeilen.filter(z=>z.ausstehend);else if(filter==='auff')zeilen=zeilen.filter(zuPruefen);
  const legende=legendeFuer(g);
  const codes=[...new Set(g.zeilen.flatMap(z=>z.berichte))];
  const kopf=g.gruppe==='PAK'?`Σ16 EPA-PAK${g.einheit?` (${g.einheit})`:''}`:g.gruppe==='Chlorid'?`Chlorid${g.einheit?` (${g.einheit})`:''}`:g.gruppe==='Asbest'?'Befund':'Ergebnis';
@@ -611,20 +631,51 @@ async function uebernehmen(){
    if(folder!==f||scan?.stand!==frisch.stand){toast('Abgebrochen – die Übersicht hat sich inzwischen geändert.',true);return;}
    beschaeftigt=true;render();}
   const ablage=(await ortZumSchreiben(f.dir,'resultkit')).dir;   // bisher „Laborergebnisse“, künftig „_Spektron/ResultKit“
-  // Unter Sperre (im selben Browser) unmittelbar vor dem Schreiben: Quellen und _Ergebnisse.json noch genau wie oben?
+  await sicherSchreiben(f,ablage,frisch.stand,vorherText,()=>ergebnisDatei(u,frisch.auftrag,frisch.dateien,APP_VERSION,new Date(),wahlZumSchreiben(frisch)));
+  nachImport=null;wahlLokal.clear();toast(`Übernommen: ${standText(u)}. PlanKit und FotoKit verwenden jetzt diesen Stand.`);
+  window.MosaikLeiste?.aktualisieren();
+ }catch(e){fail(e);}
+ finally{beschaeftigt=false;render();if(folder===f)await neuEinlesen();}
+}
+/** „_Ergebnisse.json“ schreiben: unter Sperre (im selben Browser) unmittelbar vorher prüfen, dass Quellen (stand) und Datei
+ *  (vorherText) noch genau so sind wie angezeigt; der vorige Stand bleibt als „_Ergebnisse.vorher.json“. */
+async function sicherSchreiben(f:ProjectFolder,ablage:Dir,stand:string,vorherText:string|null,inhalt:()=>ErgebnisDatei){
   const schreiben=async()=>{
    const zuletzt=await einlesen(f);if(folder!==f)throw Error('Projekt inzwischen gewechselt – nicht übernommen.');
-   if(zuletzt.stand!==frisch.stand)throw Error('Im Ordner hat sich gerade etwas geändert – nichts übernommen. Bitte die Übersicht prüfen und erneut übernehmen.');
+   if(zuletzt.stand!==stand)throw Error('Im Ordner hat sich gerade etwas geändert – nichts übernommen. Bitte die Übersicht prüfen und erneut übernehmen.');
    const alt=await fileInfo(ablage,DATEI),altText=alt?await alt.text():null;
    if(altText!==vorherText)throw Error('Die Ergebnisse wurden inzwischen an anderer Stelle übernommen – nichts überschrieben. Bitte die Übersicht prüfen und bei Bedarf erneut übernehmen.');
    {const neu=neuereFassung(altText,APP_VERSION);if(neu)throw Error(versionsText(neu));}   // R6: auch unmittelbar vor dem Schreiben
    if(alt)await writeFile(ablage,VORHER,altText!);
    const jetzt=await fileInfo(ablage,DATEI);
    if((jetzt?await jetzt.text():null)!==vorherText)throw Error('Die Ergebnisse wurden gerade eben an anderer Stelle übernommen – nichts überschrieben.');
-   await writeFile(ablage,DATEI,JSON.stringify(ergebnisDatei(u,frisch.auftrag,frisch.dateien,APP_VERSION,new Date(),wahlZumSchreiben(frisch)),null,1));
+   await writeFile(ablage,DATEI,JSON.stringify(inhalt(),null,1));
   };
   if(navigator.locks)await navigator.locks.request('resultkit:projekt:'+f.name.normalize('NFC'),schreiben);else await schreiben();
-  nachImport=null;wahlLokal.clear();toast(`Übernommen: ${standText(u)}. PlanKit und FotoKit verwenden jetzt diesen Stand.`);
+}
+/** Alte Werte zurücknehmen (2.10.0): Die übernommenen Prüfberichte sind aus dem Ordner genommen – nach Rückfrage gilt das auch für
+ *  die anderen Apps. Gleiche Prüfungen wie beim Übernehmen; Prüfberichte und Pläne rührt ResultKit nicht an. */
+async function zuruecknehmen(){
+ const f=folder;if(!f||!scan||beschaeftigt)return;
+ const recht=permission(f.dir,true);
+ beschaeftigt=true;render();
+ try{
+  if(!await recht)throw Error('Ohne Schreibzugriff auf den Projektordner kann ResultKit nichts zurücknehmen.');
+  const vorherText=scan.vorhandenText,frisch=await einlesen(f);if(folder!==f)return;
+  const geaendert=frisch.stand!==scan.stand||frisch.vorhandenText!==vorherText;scan=frisch;const alt=frisch.vorhanden;
+  if(geaendert||!alt||!hatWerte(alt)){toast('Im Ordner hat sich gerade etwas geändert – nichts zurückgenommen. Bitte noch einmal ansehen.',true);return;}
+  const neuer=neuereFassung(frisch.vorhandenText,APP_VERSION);if(neuer){toast(versionsText(neuer),true);return;}
+  const datei=()=>zuruecknahme(alt,frisch.u,frisch.auftrag,frisch.dateien,APP_VERSION);datei();   // wirft, wenn doch wieder Werte da sind
+  const mit=alt.berichte.filter(b=>b.proben?.some(s=>s.werte?.length)),proben=new Set(mit.flatMap(b=>b.proben.filter(s=>s.werte?.length).map(s=>s.label||s.ref))).size;
+  const codes=mit.map(b=>b.bericht||b.sources?.xml||'ohne Nummer');
+  beschaeftigt=false;render();
+  if(await frage('Alte Werte zurücknehmen?',`In „${LABOR}“ liegen keine Messwerte mehr zu ${codes.length===1?'dem übernommenen Prüfbericht':'den übernommenen Prüfberichten'} ${codes.join(', ')} (${proben} Probe${proben===1?'':'n'} mit Werten).\n\n`+
+   'FotoKit, BerichtKit und die Projektzentrale zeigen die Werte danach nicht mehr. In einem Plan, in den PlanKit sie schon übernommen hat, bleiben sie stehen; PlanKit zeigt dort einen Hinweis.'+
+   `${mit.some(b=>b.mitteilung)?' Die von Hand gewählte Mitteilung dieser Prüfberichte geht verloren.':''}\n\nDie bisherige Übernahme bleibt als „${VORHER}“ liegen. Kommen die Prüfberichte zurück, einfach wieder übernehmen.`,['Abbrechen','Werte zurücknehmen'])!=='Werte zurücknehmen')return;
+  if(folder!==f||scan?.stand!==frisch.stand){toast('Abgebrochen – im Ordner hat sich inzwischen etwas geändert.',true);return;}
+  beschaeftigt=true;render();
+  await sicherSchreiben(f,(await ortZumSchreiben(f.dir,'resultkit')).dir,frisch.stand,vorherText,datei);
+  nachImport=null;wahlLokal.clear();toast('Alte Werte zurückgenommen – FotoKit und BerichtKit zeigen sie nicht mehr. Steht schon ein Plan mit diesen Werten, bitte in PlanKit ansehen.');
   window.MosaikLeiste?.aktualisieren();
  }catch(e){fail(e);}
  finally{beschaeftigt=false;render();if(folder===f)await neuEinlesen();}
@@ -730,6 +781,7 @@ $('projekt').addEventListener('click',e=>{const t=e.target as HTMLElement;
  const a=t.closest<HTMLButtonElement>('[data-aktion]');
  if(a){const aktion=a.dataset.aktion as Aktion;
   if(aktion==='uebernehmen')void uebernehmen();
+  else if(aktion==='zuruecknehmen')void zuruecknehmen();
   else if(aktion==='import'){wahl.value='';wahl.click();}
   else if(aktion==='ansehen'){nachImport=null;if(scan)renderJetzt(scan);document.getElementById('u-kacheln')?.scrollIntoView({behavior:'smooth',block:'start'});}
   else if(aktion==='hinweise')hinweiseZeigen();

@@ -1,7 +1,7 @@
 // Ergebnisübersicht: die Laborergebnisse auf einen Blick – je Probenart eine einfache Tabelle mit Probe, Probenahmestelle
 // (Bezeichnung aus LabelKit, die auch das Labor übernimmt) und Ergebnis. Reine Daten ohne Browserteile (in Node testbar);
 // die Bewertung nach Skala macht main.ts mit denselben Skalen wie in der Prüfansicht.
-import type {Zeile} from './ergebnisse';
+import {mehrdeutig,type Zeile} from './ergebnisse';
 import type {Wert} from './model';
 import {chloridEinheit,labNumber,labQualifier} from './bewertung';
 
@@ -16,6 +16,7 @@ export interface UZeile {label:string;nr:number|null;stelle:string;
  /** Prüfberichte, aus denen die gezeigten Werte stammen */berichte:string[];
  /** Chlorid umgerechnet: Wert wie im Bericht, z. B. „45 mg/m²“ */original?:string;
  /** Wert für die Bewertung – wie im Bericht (eine im Projekt angepasste Skala gilt für dessen Einheit) */bewertet:Wert|null;
+ /** Hauptwert wie „1.790“ (ab 2.10.0): Tausenderpunkt oder Komma? Ohne Bewertung – im PDF prüfen */unklar?:true;
  /** Konflikt (ab 2.2): zwei verschiedene Prüfberichte haben Werte für diese Probe; werte = Hauptwert je Bericht, wie im Bericht */
  konflikt?:{werte:{p?:string;r:string;u:string;bericht:string}[]}}
 export interface UGruppe {gruppe:Gruppe;zeilen:UZeile[];einheit:string;mitErgebnis:number}
@@ -81,7 +82,7 @@ export function uebersichtGruppen(zeilen:Zeile[]):UGruppe[]{
   const u:UZeile={label:z.label||z.ref,nr:z.nr,stelle:z.desc||z.ref,haupt:haupt?{p:haupt.p,r:haupt.r,u:haupt.u,...(haupt.loq?{loq:haupt.loq}:{})}:null,
    befund:g==='Asbest'?asbestBefund(w):null,weitere:g==='Weitere'?w.slice(0,2).map(x=>({p:x.p,r:x.r,u:x.u})):[],   // PAK/Chlorid ohne Hauptwert: nichts Fremdes in die Spalte
    ausstehend:z.status==='offen'||z.status==='ohneWerte',vorlaeufig:z.status==='vorlaeufig',nichtBeauftragt:z.status==='nichtBeauftragt',...(z.auftrag?{auftrag:z.auftrag}:{}),...(z.neu?{neu:true}:{}),
-   berichte:[...new Set(gezeigt.map(x=>x.bericht).filter(Boolean))],bewertet:roh?{p:roh.p,r:roh.r,u:roh.u,...(roh.loq?{loq:roh.loq}:{})}:null,...(um&&roh&&roh.u!==um.u?{original:`${roh.r} ${roh.u}`}:{})};
+   berichte:[...new Set(gezeigt.map(x=>x.bericht).filter(Boolean))],bewertet:roh?{p:roh.p,r:roh.r,u:roh.u,...(roh.loq?{loq:roh.loq}:{})}:null,...(um&&roh&&roh.u!==um.u?{original:`${roh.r} ${roh.u}`}:{}),...(roh&&mehrdeutig(roh.r)?{unklar:true}:{})};
   // Hauptwert der Spalte; bei Asbest/Weitere (kein Hauptwert) der erste strittige Parameter der Gruppe – sonst der erste (Codex, PR #33)
   // Konflikt je Parameter, die Einheit gehört nicht dazu (ab 2.5, o41): beide Berichte können verschiedene Einheiten nennen
   if(z.konflikt?.length){const inhalt=(x:{p:string;u:string})=>w.some(v=>v.p===x.p&&!/^[-–—]?$/.test(v.r.trim()));   // „Asbestgehalt: -“ (nicht untersucht) zeigt nichts
@@ -92,7 +93,7 @@ export function uebersichtGruppen(zeilen:Zeile[]):UGruppe[]{
    const alleP=k?w.filter(x=>x.p===k.p):[],flaeche=(b:string)=>alleP.some(x=>x.bericht===b&&FLAECHE.test(x.u));
    const gleich=alleP.filter(x=>!flaeche(x.bericht)||FLAECHE.test(x.u));
    u.konflikt={werte:new Set(gleich.map(x=>x.bericht)).size>1?gleich.map(x=>({...(roh?{}:{p:x.p}),r:x.r,u:x.u,bericht:x.bericht})):[]};
-   if(u.konflikt.werte.length){u.bewertet=null;u.befund=u.befund&&{text:u.befund.text,gefunden:false};u.berichte=[...new Set(gleich.map(x=>x.bericht))];}}   // kein „nachgewiesen“ aus einem vermischten Befund   // nichts bewerten, solange nicht klar ist, welcher Wert gilt
+   if(u.konflikt.werte.length){u.bewertet=null;delete u.unklar;u.befund=u.befund&&{text:u.befund.text,gefunden:false};u.berichte=[...new Set(gleich.map(x=>x.bericht))];}}   // kein „nachgewiesen“ aus einem vermischten Befund   // nichts bewerten, solange nicht klar ist, welcher Wert gilt
   map.set(g,[...(map.get(g)||[]),u]);
  }
  return GRUPPEN.filter(g=>map.has(g)).map(g=>{const z=map.get(g)!;const einheiten=z.map(x=>x.haupt?.u).filter(Boolean) as string[];

@@ -81,6 +81,7 @@ export function druckModell(d:ErgebnisDatei):DModell{
   const rolle=rollen.includes('frei')?'frei':rollen.includes('referenz')?'referenz':'';
   const mehrere=r.labels.length>1,wer=(z:UZeile)=>mehrere?`${z.label} `:'';
   const bemerkung=[
+   ...proben.filter(x=>x.z.unklar).map(x=>`${wer(x.z)}Zahl nicht eindeutig (Tausenderpunkt oder Komma?) – im PDF prüfen`),
    ...proben.filter(x=>x.z.vorlaeufig&&!x.z.ausstehend).map(x=>`${wer(x.z)}vorläufig`),
    ...proben.filter(x=>x.z.nichtBeauftragt).map(x=>`${wer(x.z)}nicht beauftragt`),
    ...proben.filter(x=>x.z.original).map(x=>`${SPALTE_TITEL[x.g]} laut Bericht ${x.z.original}`)];

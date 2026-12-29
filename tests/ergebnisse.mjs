@@ -601,6 +601,20 @@ ok('2.7.1: „1.790“ / „1,790“ an einem Hauptwert → Hinweis „Zahl nich
  const u=E.uebersicht('99.9001',auftrag(),[{report:fassung('AR-91-01',[[1,pak('1.790')],[2,pak('1.790,5')],[3,[{p:'Benzo[a]pyren',r:'1.200',u:U}]]]),geaendert:1}]);
  const h=l=>u.zeilen.find(z=>z.label===l).hinweise.filter(x=>/nicht eindeutig/.test(x));
  assert.deepEqual(h('P1'),[`${SUM} „1.790“ (Bericht AR-91-01): Zahl nicht eindeutig (Tausenderpunkt oder Komma?) – nicht bewertet, bitte im PDF prüfen.`]);
+ assert.ok(E.ZAHL_HINWEIS.test(h('P1')[0]));assert.equal(E.mehrdeutig('< 1.790'),true);for(const r of ['0.790','1790','1,79','1.790.000','n. n.','(1.790)'])assert.equal(E.mehrdeutig(r),false,r);
  assert.deepEqual(h('P2'),[],'1.790,5 ist eindeutig');assert.deepEqual(h('P3'),[],'nur Hauptwerte');
+});
+ok('2.10: „1.790“ → „unklar“ in Übersicht und Druck, ohne Bewertung; Konflikt geht vor',()=>{
+ const u=E.uebersicht('99.9001',auftrag(),[{report:fassung('AR-91-01',[[1,pak('1.790')],[2,pak('1790')]]),geaendert:1}]);
+ const g=UE.uebersichtGruppen(u.zeilen)[0].zeilen;assert.equal(g.find(z=>z.label==='P1').unklar,true);assert.equal(g.find(z=>z.label==='P1').haupt.r,'1.790','Wert wie im Bericht');assert.equal(g.find(z=>z.label==='P2').unklar,undefined);
+ const m=DRUCK.druckModell(E.ergebnisDatei(u,auftrag(),[],'2.10.0')),b=l=>m.zeilen.find(z=>z.labels.includes(l)).bemerkung.join('; ');
+ assert.match(b('P1'),/Zahl nicht eindeutig \(Tausenderpunkt oder Komma\?\) – im PDF prüfen/);assert.doesNotMatch(b('P2'),/eindeutig/);
+});
+ok('2.10: alte Werte zurücknehmen – Datei ohne Berichte, entfallene in „ersetzt“; nicht, solange Werte im Ordner sind',()=>{
+ const mit=E.uebersicht('99.9001',auftrag(),[{report:fassung('AR-91-01',[[1,pak('5')]]),geaendert:1}]),alt=E.ergebnisDatei(mit,auftrag(),[],'2.10.0'),ohne=E.uebersicht('99.9001',auftrag(),[]);
+ const d=E.liesErgebnisDatei(JSON.stringify(E.zuruecknahme(alt,ohne,auftrag(),[],'2.10.0')));
+ assert.deepEqual(d.berichte,[]);assert.deepEqual(d.ersetzt,[{bericht:'AR-91-01',durch:[]}]);assert.equal(d.vollstaendig,false);assert.ok(d.offen.includes('P1'));
+ assert.equal(E.hatWerte(alt),true);assert.equal(E.hatWerte(d),false);assert.equal(E.hatWerte(null),false);
+ assert.throws(()=>E.zuruecknahme(alt,mit,auftrag(),[],'2.10.0'),/wieder Prüfberichte mit Messwerten/);
 });
 console.log(`${n} Prüfungen ResultKit-Kern bestanden`);

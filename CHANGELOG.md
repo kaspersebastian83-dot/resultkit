@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.0 · 29.12.2026 – „Zahl prüfen“, alte Werte zurücknehmen, Hinweis auf Unterordner
+- **Nicht eindeutige Zahl** („1.790“ – 1790 oder 1,79?): Der Hauptwert (Σ16 EPA-PAK, Chlorid) trägt „⚠ Zahl prüfen“, zählt in der Kachel („1 Zahl prüfen“), erscheint unter „Nur auffällige“ und bekommt auf der Druckseite eine Bemerkung. Der Wert bleibt wie im Bericht und ohne Bewertung. Vorher nur ein allgemeines „⚠ Hinweis“ an der Probe (2.7.1). Gilt auch für „< 1.790“.
+- **Alte Werte zurücknehmen:** Liegt nach der Übernahme kein Prüfbericht mit Messwerten mehr im Ordner, schreibt der Knopf nach Rückfrage `_Ergebnisse.json` mit leerer `berichte`-Liste (gleiche Sperren und Prüfungen wie beim Übernehmen; voriger Stand als `_Ergebnisse.vorher.json`). Die entfallenen Berichte stehen in `ersetzt` mit `durch: []` – PlanKit meldet damit alte Werte in einem Plan. Format unverändert (`version` 1). Nicht bei einer Übernahme aus einer neueren Fassung.
+- **Unterordner:** XML/PDF in Unterordnern von „Laborergebnisse“ (bis drei Ebenen) werden genannt, nicht gelesen; Kopien (gleicher Name, gleiche Größe) zählen nicht. Kein Einfluss auf den Dateistand.
+
 ## 2.9.2 · 29.12.2026 – Fehlersuche (Sweep), kleine Korrekturen
 - **Chlorid-Legende:** Berichte in mg/m² stehen in der Spalte umgerechnet in µg/cm²; die Legende (Übersicht und Druckseite) nannte die Grenzen weiter in mg/m². Jetzt dieselbe Einheit. Bewertung unverändert.
 - **Projektwechsel:** Gibt es das Projekt aus der Projektzentrale nicht oder fehlt der Zugriff, schließt ResultKit das bisherige Projekt und zeigt Hinweis bzw. „Zugriff erlauben“ – vorher blieb das alte Projekt stehen.
