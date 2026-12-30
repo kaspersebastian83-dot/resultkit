@@ -342,7 +342,7 @@ function renderJetzt(s:Scan){
  // Berichte anderer Projekte zählen für „Jetzt dran“ nicht (nur solche im Ordner: wie „noch keine Berichte“)
  const j=jetztDran({proben:s.u.zeilen.length,berichte:s.u.berichte.filter(b=>!b.fremdProjekt).length,gueltig,auftrag:!!s.auftrag,stand:s.stand,
   vorhanden:s.vorhanden?{stand:s.vorhanden.stand,uebernommen:s.vorhanden.uebernommen,vollstaendig:s.vorhanden.vollstaendig,ohneLage:ohneLage(s.vorhanden,s.auftrag),ohneNwg:ohneNwg(s.vorhanden,s.u),mitStorniert:mitStorniert(s.vorhanden,s.u),regel:regelGeaendert(s.vorhanden,s.u),ohneAuftrag:ohneAuftrag(s.vorhanden,s.auftrag),zuordnung:zuordnungGeaendert(s),ohneWerte:!hatWerte(s.vorhanden)}:null,vorhandenFehler:s.vorhandenFehler,konflikte:s.u.konflikte,
-  neuer:neuereFassung(s.vorhandenText,APP_VERSION),version:APP_VERSION,sperre:ruecknahmeSperre(s.vorhanden,s.u,s.xmlUnlesbar),
+  neuer:neuereFassung(s.vorhandenText,APP_VERSION),version:APP_VERSION,sperre:sperreVon(s),
   hinweise:hinweisZahl(s),importiert:nachImport});
  letzteJetzt=j;
  const knopf=(k:Knopf|undefined,haupt:boolean)=>k?`<button type="button"${haupt&&k.aktion==='uebernehmen'?' id="btn-uebernehmen"':''} class="${haupt?'primary':''}" data-aktion="${k.aktion}"${beschaeftigt&&k.aktion!=='ansehen'?' disabled':''}>${esc(k.text)}</button>`:'';
@@ -639,6 +639,7 @@ async function uebernehmen(){
  }catch(e){fail(e);}
  finally{beschaeftigt=false;render();if(folder===f)await neuEinlesen();}
 }
+const sperreVon=(s:Scan)=>ruecknahmeSperre(s.vorhanden,s.eingaenge,s.xmlUnlesbar);
 /** „_Ergebnisse.json“ schreiben: unter Sperre (im selben Browser) unmittelbar vorher prüfen, dass Quellen (stand) und Datei
  *  (vorherText) noch genau so sind wie angezeigt; der vorige Stand bleibt als „_Ergebnisse.vorher.json“. */
 async function sicherSchreiben(f:ProjectFolder,ablage:Dir,stand:string,vorherText:string|null,inhalt:(zuletzt:Scan)=>ErgebnisDatei){
@@ -669,8 +670,8 @@ async function zuruecknehmen(){
   if(geaendert||!alt||!hatWerte(alt)){toast('Im Ordner hat sich gerade etwas geändert – nichts zurückgenommen. Bitte noch einmal ansehen.',true);return;}
   const neuer=neuereFassung(frisch.vorhandenText,APP_VERSION);if(neuer){toast(versionsText(neuer),true);return;}
   // 2.10.1: Liegt die XML noch da und ist nur nicht lesbar, ist nichts entfernt – hier und (mit dem letzten Einlesen) vor dem Schreiben.
-  const sperre=ruecknahmeSperre(alt,frisch.u,frisch.xmlUnlesbar);if(sperre.length){toast(`Nicht zurückgenommen: ${sperreSatz(sperre)} Die übernommenen Werte bleiben.`,true);return;}
-  const datei=(s:Scan)=>zuruecknahme(alt,s.u,s.auftrag,s.dateien,s.xmlUnlesbar,APP_VERSION);datei(frisch);   // wirft, wenn doch wieder Werte da sind
+  const sperre=sperreVon(frisch);if(sperre.length){toast(`Nicht zurückgenommen: ${sperreSatz(sperre)} Die übernommenen Werte bleiben.`,true);return;}
+  const datei=(s:Scan)=>zuruecknahme(alt,s.u,s.auftrag,s.dateien,sperreVon(s),APP_VERSION);datei(frisch);   // wirft, wenn doch wieder Werte da sind
   const mit=alt.berichte.filter(b=>b.proben?.some(s=>s.werte?.length)),proben=new Set(mit.flatMap(b=>b.proben.filter(s=>s.werte?.length).map(s=>s.label||s.ref))).size;
   const codes=mit.map(b=>b.bericht||b.sources?.xml||'ohne Nummer');
   beschaeftigt=false;render();
