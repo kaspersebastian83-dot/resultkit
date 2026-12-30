@@ -66,7 +66,7 @@ try{
   assert.match(await f.textContent(),/Noch nicht vollständig: Auftrag 1 \(14\.08\.\): 13 von 13 ✓ · Auftrag 2 \(22\.08\.\): 0 von 8 · 8 offen\./,'Rückfrage je Auftrag');
   await f.getByRole('button',{name:'Trotzdem übernehmen'}).click();await until(async()=>await art()==='fertig','übernommen');
   const d=JSON.parse(await lies(ERG));
-  assert.equal(d.version,1);assert.equal(d.app.version,'2.10.0');
+  assert.equal(d.version,1);assert.equal(d.app.version,'2.10.1');
   assert.deepEqual(d.auftrag.proben.map(p=>p.auftrag),[...r(1,13).map(()=>'a1'),...r(14,21).map(()=>'a2')]);
   assert.deepEqual(d.offen,r(14,21).map(n=>`P${n}`));assert.equal(d.vollstaendig,false);
  });
@@ -126,12 +126,38 @@ try{
   await schreibe(`Laborergebnisse/${AR1}.xml`,xml);await pause();await einlesen(AR1);await trotzdem();assert.equal(JSON.parse(await lies(ERG)).berichte.length,1,'Bericht wieder da → normal übernehmen');
  });
 
+ await check('2.10.1: XML beschädigt statt entfernt → Rücknahme gesperrt, auch beim Klick und unmittelbar vor dem Schreiben; entfernt → geht',async()=>{
+  const XML=`Laborergebnisse/${AR1}.xml`,SICHER=ERG.replace('_Ergebnisse.json','_Ergebnisse.vorher.json'),gut=await lies(XML),kaputt=gut.slice(0,gut.length>>1),vorher=await lies(ERG),sicher=await lies(SICHER);
+  const zurueck=page.locator('#rk-neben'),f=page.locator('#frage-dialog'),toast=page.locator('#toast'),unveraendert=async was=>{assert.equal(await lies(ERG),vorher,was);assert.equal(await lies(SICHER),sicher,`${was}: Sicherung`);};
+  const weg=()=>page.evaluate(async ([projekt,name])=>{const d=await (await (await navigator.storage.getDirectory()).getDirectoryHandle(projekt)).getDirectoryHandle('Laborergebnisse');await d.removeEntry(name);},[PROJEKT,`${AR1}.xml`]);
+  assert.equal(JSON.parse(vorher).berichte.length,1,'Werte übernommen');
+  // 1. beschädigt, nicht gelöscht: kein Knopf, Datei genannt
+  await schreibe(XML,kaputt);await pause();await einlesen('Noch keine Prüfberichte');
+  assert.equal(await jetzt.locator('h1').textContent(),'XML nicht lesbar – bitte ersetzen');assert.ok(!/zurücknehmen …/.test(await page.locator('#rk-neben').textContent()||'')||await zurueck.isHidden());
+  assert.match(await jetzt.textContent(),new RegExp(`„${AR1}\\.xml“ liegt noch in „Laborergebnisse“, aber ResultKit kann daraus keine Messwerte lesen\\. Die Übernahme vom`));
+  if(process.env.AUFTRAG_BILD)await page.screenshot({path:`${process.env.AUFTRAG_BILD}/xml-unlesbar.png`});
+  await unveraendert('beschädigt');
+  // 2. erst entfernt (Knopf da), dann liegt wieder eine beschädigte Datei im Ordner, ohne dass neu eingelesen wurde: Klick nimmt nichts zurück
+  await weg();await einlesen('Noch keine Prüfberichte');assert.equal(await zurueck.textContent(),'Alte Werte zurücknehmen …');
+  await schreibe(XML,kaputt);await pause();await zurueck.click();await until(async()=>await jetzt.locator('h1').textContent()==='XML nicht lesbar – bitte ersetzen','nach dem Klick gesperrt');
+  assert.ok(await f.isHidden());await unveraendert('Klick');
+  // 3. Rückfrage offen, Datei taucht beschädigt auf: Bestätigen schreibt nichts
+  await weg();await einlesen('Noch keine Prüfberichte');await zurueck.click();await f.waitFor();await schreibe(XML,kaputt);await pause();
+  await f.getByRole('button',{name:'Werte zurücknehmen'}).click();await until(async()=>await jetzt.locator('h1').textContent()==='XML nicht lesbar – bitte ersetzen','vor dem Schreiben gesperrt');
+  assert.match(await toast.textContent(),/nichts übernommen|Abgebrochen|Nicht zurückgenommen/);await unveraendert('Bestätigen');
+  // 4. heile Datei zurück: wieder der normale Stand; absichtlich entfernt: Rücknahme geht weiter
+  await schreibe(XML,gut);await pause();await einlesen(AR1);await unveraendert('heile XML');
+  await weg();await einlesen('Noch keine Prüfberichte');await zurueck.click();await f.waitFor();await f.getByRole('button',{name:'Werte zurücknehmen'}).click();await until(async()=>await zurueck.isHidden(),'zurückgenommen');
+  assert.deepEqual(JSON.parse(await lies(ERG)).berichte,[]);assert.equal(await lies(SICHER),vorher);
+  await schreibe(XML,gut);await pause();await einlesen(AR1);await trotzdem();assert.equal(JSON.parse(await lies(ERG)).berichte.length,1);
+ });
+
  await check('Übernahme einer neueren Fassung → ansehen ja, Übernehmen gesperrt, nichts überschrieben',async()=>{
   const d=JSON.parse(await lies(ERG));d.app.version='2.11.0';const text=JSON.stringify(d,null,1);
   await schreibe(ERG,text);await schreibe(`Laborergebnisse/${AR1}.pdf`,'%PDF-1.4 kein Inhalt');await pause();   // neuer Dateistand: sonst stünde „erneut übernehmen“ da
   await einlesen(AR1);
   assert.equal(await art(),'neuer');assert.equal(await jetzt.locator('h1').textContent(),'Neuere ResultKit-Fassung – bitte die Seite neu laden');
-  assert.match(await jetzt.textContent(),/stammt von ResultKit 2\.11\.0 – neuer als dieses Fenster \(2\.10\.0\)\..*Bitte die Seite neu laden \(Strg\+F5\)\./s);
+  assert.match(await jetzt.textContent(),/stammt von ResultKit 2\.11\.0 – neuer als dieses Fenster \(2\.10\.1\)\..*Bitte die Seite neu laden \(Strg\+F5\)\./s);
   assert.equal(await haupt.textContent(),'Ergebnisse ansehen →');assert.equal(await page.locator('#rk-stand').textContent(),'Übernahme gesperrt');
   assert.equal(await page.getByRole('button',{name:/übernehmen/i}).count(),0,'kein Knopf zum Übernehmen');
   if(process.env.AUFTRAG_BILD)await page.screenshot({path:`${process.env.AUFTRAG_BILD}/neuere-fassung.png`});

@@ -1,5 +1,6 @@
 // „Jetzt dran“: der eine nächste Schritt in ResultKit – aus dem Ordnerstand abgeleitet, ohne Browserteile (in Node testbar).
 // Je Zustand höchstens ein Hauptknopf: Berichte importieren → Ergebnisse übernehmen → (übernommen, nichts zu tun) → erneut übernehmen.
+import {sperreSatz} from './ergebnisse';
 export type JetztArt='leer'|'warten'|'ohneWerte'|'importiert'|'uebernehmen'|'geaendert'|'unlesbar'|'fertig'|'konflikt'|'neuer';
 export type Aktion='import'|'uebernehmen'|'ansehen'|'hinweise'|'berichte'|'zuruecknehmen';
 export interface JetztEingabe {
@@ -18,6 +19,7 @@ export interface JetztEingabe {
  /** diese Fassung („2.7.0“) – für den Satz der Versionssperre */version?:string;
  /** Konflikt (ab 2.2): verschiedene Berichte mit Werten für dieselben Proben – Übernahme gesperrt. satz (ab 2.7.0): neutraler Text
   *  „doppelt beim Labor“ (R5) statt „Datei herausnehmen“ */konflikte?:{berichte:string[];proben:string[];satz?:string}[];
+ /** ab 2.10.1: XML im Ordner, aus denen sich keine Werte lesen lassen – sperren „Alte Werte zurücknehmen …“ */sperre?:string[];
  /** Hinweise insgesamt (Ordner, Laborauftrag, Berichte, Proben) */hinweise:number;
  /** Gerade importierte Berichte (bis „Übernehmen“ oder „Erst ansehen“) */importiert:string[]|null;
 }
@@ -40,6 +42,10 @@ export function jetztDran(e:JetztEingabe):Jetzt{
   // 2.9.2: die übernommenen Berichte sind nicht mehr im Ordner – die Werte gelten in den anderen Apps weiter
   const gilt=!!e.vorhanden&&!e.vorhanden.ohneWerte;
   const alt=gilt?` Achtung: PlanKit, FotoKit und BerichtKit zeigen noch die Werte der Übernahme vom ${uhr(e.vorhanden!.uebernommen)}${e.neuer?', bis wieder ein Prüfbericht übernommen wird.':'. Sind die Prüfberichte absichtlich entfernt, nimm die alten Werte zurück.'}`:'';
+  // 2.10.1: Die Datei ist noch da, nur nicht lesbar – das ist keine Entfernung. Ersetzen statt zurücknehmen.
+  if(gilt&&!e.neuer&&e.sperre?.length){const eine=e.sperre.length===1;
+   return {...basis,art:'ohneWerte',titel:eine?'XML nicht lesbar – bitte ersetzen':'XML-Dateien nicht lesbar – bitte ersetzen',
+    text:`${sperreSatz(e.sperre)} Die Übernahme vom ${uhr(e.vorhanden!.uebernommen)} gilt weiter. Lade ${eine?'die XML':'die XML-Dateien'} bei Eurofins (EOL) neu herunter und ersetze ${eine?'die Datei':'sie'} im Ordner. Zurücknehmen lassen sich die Werte erst, wenn ${eine?'die Datei':'die Dateien'} absichtlich aus dem Ordner genommen ${eine?'ist':'sind'}.`,haupt:IMPORT};}
   const neben=gilt&&!e.neuer?{neben:ZURUECK}:{};   // 2.10.0; Übernahme einer neueren Fassung nie überschreiben (R6)
   if(!e.proben&&!e.berichte)return {...basis,stand:false,art:'leer',titel:'Prüfberichte importieren',text:'Noch keine Proben und keine Prüfberichte. In LabelKit im Projekt speichern oder hier die Prüfberichte (Eurofins-XML und PDF) importieren.'+alt,haupt:IMPORT,...neben};
   if(e.berichte)return {...basis,art:'ohneWerte',titel:'XML des Prüfberichts ergänzen',text:`Im Ordner liegt kein Prüfbericht mit Messwerten – die Werte kommen aus der XML (Eurofins EOL).${alt}`,haupt:IMPORT,...neben};

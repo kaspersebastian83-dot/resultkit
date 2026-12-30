@@ -11,7 +11,7 @@ import {Oberflaeche} from './oberflaeche';
 import {skalenAbgleich} from './skalen-archiv.js';
 import {readLabFiles,readLabGroup,reportWarnings,projektnummerIn,type LabReport} from './labreport';
 import {labelkitReport} from './labelkit';
-import {uebersicht,standText,vollstaendig,ergebnisDatei,zuruecknahme,hatWerte,ZAHL_HINWEIS,berichtsFassung,liesErgebnisDatei,ohneLage,ohneNwg,mitStorniert,regelGeaendert,ohneAuftrag,neuereFassung,konfliktText,standKennung,DATEI,type Uebersicht,type Eingang,type DateiStand,type ErgebnisDatei,type Zeile,type Bericht,type Status} from './ergebnisse';
+import {uebersicht,standText,vollstaendig,ergebnisDatei,zuruecknahme,ruecknahmeSperre,sperreSatz,hatWerte,ZAHL_HINWEIS,berichtsFassung,liesErgebnisDatei,ohneLage,ohneNwg,mitStorniert,regelGeaendert,ohneAuftrag,neuereFassung,konfliktText,standKennung,DATEI,type Uebersicht,type Eingang,type DateiStand,type ErgebnisDatei,type Zeile,type Bericht,type Status} from './ergebnisse';
 import {archiv,permission,findSubdir,fileInfo,listFiles,writeFile,readProjectData,openFolder,projectDirOf,pickFolder,supported,LABOR,AUFTRAEGE,PLAENE,type Dir,type ProjectFolder} from './ordner';
 import {ort,ortZumSchreiben,zweiOrteZeilen,planDatei,labelkitDatei} from './so';
 import {labQualifier,labNumber,rate,scaleFor,scaleKey,fromShared,shortParameter,setNutzung,getNutzung,usageFromNutzung,autoColors,rangeText,chloridEinheit,ink,farbeSicher,gueltigeSkalen,BELOW_LIMIT,NOT_DETECTED,NOT_DETERMINED,UNRATED} from './bewertung';
@@ -21,7 +21,7 @@ import {jetztDran,type Aktion,type Chip,type Knopf} from './jetzt';
 import {druckModell,druckHtml,type DruckKopf,type Bewerte} from './druck';
 import {mitteilungenAus,zuordnen,mtName,autoText,type MtEintrag,type Zuordnung} from './mitteilung';
 
-export const APP_VERSION='2.10.0';
+export const APP_VERSION='2.10.1';
 const VORHER='_Ergebnisse.vorher.json';
 
 // ---- Projektübergabe: #projekt=<Ordnername> (Spektron-Leiste, Projektzentrale); alte ?projekt-Links werden bereinigt ----
@@ -112,7 +112,7 @@ function frage(titel:string,text:string,wahl:string[]):Promise<string>{return ne
 
 // ---- Zustand ----
 /** ms (ab 2.8.0): Mitteilungen aus _Projekt.json (Projektzentrale) – leer bei nur einer Mitteilung oder nicht lesbaren Projektdaten. */
-interface Scan {auftrag:LabReport|null;auftragDatei:DateiStand|null;auftragFehler:string;eingaenge:Eingang[];fehler:{name:string;text:string}[];dateien:DateiStand[];stand:string;u:Uebersicht;vorhanden:ErgebnisDatei|null;vorhandenText:string|null;vorhandenFehler:string;ohneOrdner:boolean;zweiOrte:string[];/** Hinweis auf Dateien in Unterordnern von „Laborergebnisse“ ('' = keine) */unterordner:string;ms:MtEintrag[];/** Nutzung aus _Projekt.json; undefined = Projektdaten gerade nicht lesbar */nutzung?:unknown}
+interface Scan {auftrag:LabReport|null;auftragDatei:DateiStand|null;auftragFehler:string;eingaenge:Eingang[];fehler:{name:string;text:string}[];/** XML im Ordner, die sich nicht lesen ließen (auch wenn die PDF daneben lesbar ist) */xmlUnlesbar:string[];dateien:DateiStand[];stand:string;u:Uebersicht;vorhanden:ErgebnisDatei|null;vorhandenText:string|null;vorhandenFehler:string;ohneOrdner:boolean;zweiOrte:string[];/** Hinweis auf Dateien in Unterordnern von „Laborergebnisse“ ('' = keine) */unterordner:string;ms:MtEintrag[];/** Nutzung aus _Projekt.json; undefined = Projektdaten gerade nicht lesbar */nutzung?:unknown}
 let folder:ProjectFolder|null=null,scan:Scan|null=null,einstellungen:ResultSettings|null=null,laeuft=0,beschaeftigt=false;
 /** Gelesene Berichte je Dateistand – PDFs werden nicht bei jedem Einlesen neu ausgewertet. */
 /** Eine gelesene Gruppe kann (bei XML und PDF gleichen Namens aus verschiedenen Berichten) zwei Berichte ergeben. */
@@ -155,10 +155,12 @@ async function einlesen(f:ProjectFolder):Promise<Scan>{
   const file=await (h as FileSystemFileHandle).getFile();dateien.push({name:h.name,size:file.size,t:file.lastModified});
   const key=h.name.replace(/\.(xml|pdf)$/i,'').normalize('NFC').toLowerCase();gruppen.set(key,[...(gruppen.get(key)||[]),{file,name:h.name}]);}
  const unterordner=labor?await unterordnerZeile(labor,dateien):'';
- const eingaenge:Eingang[]=[],fehler:{name:string;text:string}[]=[];
+ const eingaenge:Eingang[]=[],fehler:{name:string;text:string}[]=[],xmlUnlesbar:string[]=[];
  for(const gruppe of [...gruppen.values()].sort((a,b)=>a[0].name.localeCompare(b[0].name,'de',{numeric:true}))){
   const key=gruppe.map(g=>`${g.name}|${g.file.size}|${g.file.lastModified}`).sort().join('\n');let r=berichteCache.get(key);
-  if(!r){try{r=(await readLabGroup(gruppe.map(g=>g.file))).map(({report,dateien})=>{const namen=dateien.map(d=>d.name);return !report.rows.length&&!report.bericht?{fehler:report.warnings.join(' ')||'Kein Prüfbericht erkannt.',namen}:{report,namen};});}catch(e){r=[{fehler:meldung(e),namen:gruppe.map(g=>g.name)}];}berichteCache.set(key,r);}
+  if(!r){try{r=(await readLabGroup(gruppe.map(g=>g.file))).map(({report,dateien})=>{const namen=dateien.map(d=>d.name);return !report.rows.length&&!report.bericht?{fehler:report.warnings.join(' ')||'Kein Prüfbericht erkannt.',namen}:{report,namen};});}catch(e){r=[{fehler:meldung(e),namen:gruppe.map(g=>g.name)}];}}
+  // 2.10.1: Eine nicht lesbare XML nicht merken – war sie nur kurz gesperrt, gelingt das nächste Einlesen bei gleichem Dateistand.
+  const xml=gruppe.filter(g=>/\.xml$/i.test(g.name)).map(g=>g.name);if(xml.length&&!r.some(x=>x.report?.sources.xml)){xmlUnlesbar.push(...xml);berichteCache.delete(key);}else berichteCache.set(key,r);
   for(const x of r){
    if(x.report)eingaenge.push({report:x.report,geaendert:Math.max(...gruppe.filter(g=>x.namen.includes(g.name)).map(g=>g.file.lastModified))});
    else fehler.push({name:x.namen.join(' + '),text:x.fehler||''});}}
@@ -168,7 +170,7 @@ async function einlesen(f:ProjectFolder):Promise<Scan>{
  if(ablage){try{const file=await fileInfo(ablage,DATEI);if(file){vorhandenText=await file.text();vorhanden=liesErgebnisDatei(vorhandenText);}}catch(e){vorhandenFehler=meldung(e);}}
  const zweiOrte=[...await zweiOrteZeilen(f.dir,['resultkit','labelkit','plankit','projekt']),...(lkZeile?[lkZeile]:[])];   // K1: Dateien an zwei Orten; Audit m1: fremde LabelKit-Datei
  let ms:MtEintrag[]=[],nutzung:unknown;try{const pj=await readProjectData(f);nutzung=pj.nutzung??'';ms=mitteilungenAus(pj);}catch{/* Projektdaten nicht lesbar: ohne Trennung wie bis 2.7 */}
- return {auftrag,auftragDatei,auftragFehler,eingaenge,fehler,dateien:alle,stand:standKennung(alle),u:uebersicht(f.nr,auftrag,eingaenge),vorhanden,vorhandenText,vorhandenFehler,ohneOrdner:!labor,zweiOrte,unterordner,ms,nutzung};
+ return {auftrag,auftragDatei,auftragFehler,eingaenge,fehler,xmlUnlesbar,dateien:alle,stand:standKennung(alle),u:uebersicht(f.nr,auftrag,eingaenge),vorhanden,vorhandenText,vorhandenFehler,ohneOrdner:!labor,zweiOrte,unterordner,ms,nutzung};
 }
 
 /** Bewertungsregel wie in PlanKit/FotoKit: Einstellungen der Ergebniskarte aus dem Probenplan, sonst Nutzung aus _Projekt.json. */
@@ -340,7 +342,7 @@ function renderJetzt(s:Scan){
  // Berichte anderer Projekte zählen für „Jetzt dran“ nicht (nur solche im Ordner: wie „noch keine Berichte“)
  const j=jetztDran({proben:s.u.zeilen.length,berichte:s.u.berichte.filter(b=>!b.fremdProjekt).length,gueltig,auftrag:!!s.auftrag,stand:s.stand,
   vorhanden:s.vorhanden?{stand:s.vorhanden.stand,uebernommen:s.vorhanden.uebernommen,vollstaendig:s.vorhanden.vollstaendig,ohneLage:ohneLage(s.vorhanden,s.auftrag),ohneNwg:ohneNwg(s.vorhanden,s.u),mitStorniert:mitStorniert(s.vorhanden,s.u),regel:regelGeaendert(s.vorhanden,s.u),ohneAuftrag:ohneAuftrag(s.vorhanden,s.auftrag),zuordnung:zuordnungGeaendert(s),ohneWerte:!hatWerte(s.vorhanden)}:null,vorhandenFehler:s.vorhandenFehler,konflikte:s.u.konflikte,
-  neuer:neuereFassung(s.vorhandenText,APP_VERSION),version:APP_VERSION,
+  neuer:neuereFassung(s.vorhandenText,APP_VERSION),version:APP_VERSION,sperre:ruecknahmeSperre(s.vorhanden,s.u,s.xmlUnlesbar),
   hinweise:hinweisZahl(s),importiert:nachImport});
  letzteJetzt=j;
  const knopf=(k:Knopf|undefined,haupt:boolean)=>k?`<button type="button"${haupt&&k.aktion==='uebernehmen'?' id="btn-uebernehmen"':''} class="${haupt?'primary':''}" data-aktion="${k.aktion}"${beschaeftigt&&k.aktion!=='ansehen'?' disabled':''}>${esc(k.text)}</button>`:'';
@@ -639,17 +641,18 @@ async function uebernehmen(){
 }
 /** „_Ergebnisse.json“ schreiben: unter Sperre (im selben Browser) unmittelbar vorher prüfen, dass Quellen (stand) und Datei
  *  (vorherText) noch genau so sind wie angezeigt; der vorige Stand bleibt als „_Ergebnisse.vorher.json“. */
-async function sicherSchreiben(f:ProjectFolder,ablage:Dir,stand:string,vorherText:string|null,inhalt:()=>ErgebnisDatei){
+async function sicherSchreiben(f:ProjectFolder,ablage:Dir,stand:string,vorherText:string|null,inhalt:(zuletzt:Scan)=>ErgebnisDatei){
   const schreiben=async()=>{
    const zuletzt=await einlesen(f);if(folder!==f)throw Error('Projekt inzwischen gewechselt – nicht übernommen.');
    if(zuletzt.stand!==stand)throw Error('Im Ordner hat sich gerade etwas geändert – nichts übernommen. Bitte die Übersicht prüfen und erneut übernehmen.');
    const alt=await fileInfo(ablage,DATEI),altText=alt?await alt.text():null;
    if(altText!==vorherText)throw Error('Die Ergebnisse wurden inzwischen an anderer Stelle übernommen – nichts überschrieben. Bitte die Übersicht prüfen und bei Bedarf erneut übernehmen.');
    {const neu=neuereFassung(altText,APP_VERSION);if(neu)throw Error(versionsText(neu));}   // R6: auch unmittelbar vor dem Schreiben
+   const text=JSON.stringify(inhalt(zuletzt),null,1);   // vor dem ersten Schreiben: wirft bei einer Sperre, dann bleibt auch die Sicherung
    if(alt)await writeFile(ablage,VORHER,altText!);
    const jetzt=await fileInfo(ablage,DATEI);
    if((jetzt?await jetzt.text():null)!==vorherText)throw Error('Die Ergebnisse wurden gerade eben an anderer Stelle übernommen – nichts überschrieben.');
-   await writeFile(ablage,DATEI,JSON.stringify(inhalt(),null,1));
+   await writeFile(ablage,DATEI,text);
   };
   if(navigator.locks)await navigator.locks.request('resultkit:projekt:'+f.name.normalize('NFC'),schreiben);else await schreiben();
 }
@@ -665,7 +668,9 @@ async function zuruecknehmen(){
   const geaendert=frisch.stand!==scan.stand||frisch.vorhandenText!==vorherText;scan=frisch;const alt=frisch.vorhanden;
   if(geaendert||!alt||!hatWerte(alt)){toast('Im Ordner hat sich gerade etwas geändert – nichts zurückgenommen. Bitte noch einmal ansehen.',true);return;}
   const neuer=neuereFassung(frisch.vorhandenText,APP_VERSION);if(neuer){toast(versionsText(neuer),true);return;}
-  const datei=()=>zuruecknahme(alt,frisch.u,frisch.auftrag,frisch.dateien,APP_VERSION);datei();   // wirft, wenn doch wieder Werte da sind
+  // 2.10.1: Liegt die XML noch da und ist nur nicht lesbar, ist nichts entfernt – hier und (mit dem letzten Einlesen) vor dem Schreiben.
+  const sperre=ruecknahmeSperre(alt,frisch.u,frisch.xmlUnlesbar);if(sperre.length){toast(`Nicht zurückgenommen: ${sperreSatz(sperre)} Die übernommenen Werte bleiben.`,true);return;}
+  const datei=(s:Scan)=>zuruecknahme(alt,s.u,s.auftrag,s.dateien,s.xmlUnlesbar,APP_VERSION);datei(frisch);   // wirft, wenn doch wieder Werte da sind
   const mit=alt.berichte.filter(b=>b.proben?.some(s=>s.werte?.length)),proben=new Set(mit.flatMap(b=>b.proben.filter(s=>s.werte?.length).map(s=>s.label||s.ref))).size;
   const codes=mit.map(b=>b.bericht||b.sources?.xml||'ohne Nummer');
   beschaeftigt=false;render();
