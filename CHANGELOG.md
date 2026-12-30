@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.10.1 · 30.12.2026 – Rücknahme nur bei wirklich entfernten Prüfberichten
+Anlass: Sicherheitscheck von Dr. S (30.12.2026). „Alte Werte zurücknehmen …“ erschien auch, wenn die XML noch in „Laborergebnisse“ lag, sich aber nicht lesen ließ. Kein Datenverlust bekannt.
+- **Gesperrt**, solange eine XML direkt in „Laborergebnisse“ liegt, aus der sich keine Werte lesen lassen: beschädigt oder gesperrt (auch wenn die PDF daneben lesbar ist), oder ein übernommener Prüfbericht, der darin jetzt ohne Messwerte steht. „Jetzt dran“ nennt die Datei und bittet, sie zu ersetzen.
+- **Geprüft an drei Stellen:** beim Anzeigen, beim Klick und mit einem frischen Einlesen unmittelbar vor dem Schreiben. Bei einer Sperre bleibt auch `_Ergebnisse.vorher.json` unberührt.
+- Eine nicht lesbare XML wird bei jedem Einlesen neu versucht (vorher bis zur nächsten Änderung der Datei gemerkt).
+- Absichtlich entfernte Prüfberichte: Rücknahme wie bisher.
+
 ## 2.10.0 · 29.12.2026 – „Zahl prüfen“, alte Werte zurücknehmen, Hinweis auf Unterordner
 - **Nicht eindeutige Zahl** („1.790“ – 1790 oder 1,79?): Der Hauptwert (Σ16 EPA-PAK, Chlorid) trägt „⚠ Zahl prüfen“, zählt in der Kachel („1 Zahl prüfen“), erscheint unter „Nur auffällige“ und bekommt auf der Druckseite eine Bemerkung. Der Wert bleibt wie im Bericht und ohne Bewertung. Vorher nur ein allgemeines „⚠ Hinweis“ an der Probe (2.7.1). Gilt auch für „< 1.790“.
 - **Alte Werte zurücknehmen:** Liegt nach der Übernahme kein Prüfbericht mit Messwerten mehr im Ordner, schreibt der Knopf nach Rückfrage `_Ergebnisse.json` mit leerer `berichte`-Liste (gleiche Sperren und Prüfungen wie beim Übernehmen; voriger Stand als `_Ergebnisse.vorher.json`). Die entfallenen Berichte stehen in `ersetzt` mit `durch: []` – PlanKit meldet damit alte Werte in einem Plan. Format unverändert (`version` 1). Nicht bei einer Übernahme aus einer neueren Fassung.

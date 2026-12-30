@@ -104,4 +104,12 @@ ok('2.10: übernommene Berichte entfernt → „Alte Werte zurücknehmen …“;
   assert.deepEqual(knoepfe(j({...x,vorhanden:v,neuer:'ResultKit 9.0.0'})),['import',undefined]);}
  assert.notEqual(j({vorhanden:v}).neben?.aktion,'zuruecknehmen','andere Berichte da: erneut übernehmen');
 });
+ok('2.10.1: XML noch da, aber nicht lesbar → Datei nennen und ersetzen, kein Zurücknehmen; ohne alte Werte wie bisher',()=>{
+ const v={stand:'S0',uebernommen:'2026-11-27T10:00:00Z',vollstaendig:true},sperre=['AR-1-01.xml'];
+ for(const x of [{berichte:0,gueltig:0},{gueltig:0},{proben:0,berichte:0,gueltig:0}]){
+  const r=j({...x,vorhanden:v,sperre});assert.deepEqual(knoepfe(r),['import',undefined]);assert.equal(r.titel,'XML nicht lesbar – bitte ersetzen');
+  assert.match(r.text,/^„AR-1-01\.xml“ liegt noch in „Laborergebnisse“.*Die Übernahme vom .* gilt weiter\..*erst, wenn die Datei absichtlich aus dem Ordner genommen ist\.$/);
+  assert.match(j({...x,vorhanden:v,sperre:[...sperre,'AR-2-01.xml']}).text,/^„AR-1-01\.xml“, „AR-2-01\.xml“ liegen noch .* genommen sind\.$/);
+  assert.notEqual(j({...x,vorhanden:{...v,ohneWerte:true},sperre}).titel,r.titel);assert.notEqual(j({...x,vorhanden:null,sperre}).titel,r.titel);}
+});
 console.log(`${n} Prüfungen „Jetzt dran“ bestanden`);

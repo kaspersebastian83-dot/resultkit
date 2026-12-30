@@ -612,9 +612,21 @@ ok('2.10: „1.790“ → „unklar“ in Übersicht und Druck, ohne Bewertung; 
 });
 ok('2.10: alte Werte zurücknehmen – Datei ohne Berichte, entfallene in „ersetzt“; nicht, solange Werte im Ordner sind',()=>{
  const mit=E.uebersicht('99.9001',auftrag(),[{report:fassung('AR-91-01',[[1,pak('5')]]),geaendert:1}]),alt=E.ergebnisDatei(mit,auftrag(),[],'2.10.0'),ohne=E.uebersicht('99.9001',auftrag(),[]);
- const d=E.liesErgebnisDatei(JSON.stringify(E.zuruecknahme(alt,ohne,auftrag(),[],'2.10.0')));
+ const d=E.liesErgebnisDatei(JSON.stringify(E.zuruecknahme(alt,ohne,auftrag(),[],[],'2.10.0')));
  assert.deepEqual(d.berichte,[]);assert.deepEqual(d.ersetzt,[{bericht:'AR-91-01',durch:[]}]);assert.equal(d.vollstaendig,false);assert.ok(d.offen.includes('P1'));
  assert.equal(E.hatWerte(alt),true);assert.equal(E.hatWerte(d),false);assert.equal(E.hatWerte(null),false);
- assert.throws(()=>E.zuruecknahme(alt,mit,auftrag(),[],'2.10.0'),/wieder Prüfberichte mit Messwerten/);
+ assert.throws(()=>E.zuruecknahme(alt,mit,auftrag(),[],[],'2.10.0'),/wieder Prüfberichte mit Messwerten/);
+});
+ok('2.10.1: XML noch da, aber nicht lesbar oder jetzt ohne Werte → keine Rücknahme; nur PDF oder anderer Bericht ohne Werte sperrt nicht',()=>{
+ const alt=E.ergebnisDatei(E.uebersicht('99.9001',auftrag(),[{report:fassung('AR-91-01',[[1,pak('5')]]),geaendert:1}]),auftrag(),[],'2.10.0'),ohne=E.uebersicht('99.9001',auftrag(),[]);
+ assert.deepEqual(E.ruecknahmeSperre(alt,[],['AR-91-01.xml']),['AR-91-01.xml']);
+ assert.throws(()=>E.zuruecknahme(alt,ohne,auftrag(),[],['AR-91-01.xml'],'2.10.1'),/^Error: Nicht zurückgenommen: „AR-91-01\.xml“ liegt noch in „Laborergebnisse“, aber ResultKit kann daraus keine Messwerte lesen\. Die übernommenen Werte bleiben\.$/);
+ const leer=(code,sources,geaendert=1)=>({report:{...fassung(code,[[1,[]]]),sources,quelle:sources.xml||sources.pdf},geaendert});
+ assert.deepEqual(E.ruecknahmeSperre(alt,[leer('AR-91-01',{xml:'AR-91-01.xml'})],[]),['AR-91-01.xml'],'gleicher Bericht, jetzt ohne Messwerte');
+ const beide=[leer('AR-91-01',{xml:'AR-91-01.xml'}),leer('AR-91-01',{pdf:'Kopie.pdf'},2)];
+ assert.equal(E.uebersicht('99.9001',auftrag(),beide).berichte[0].sources.xml,undefined,'die neuere PDF verdrängt die XML in der Übersicht');
+ assert.deepEqual(E.ruecknahmeSperre(alt,beide,[]),['AR-91-01.xml'],'die XML sperrt trotzdem');
+ assert.deepEqual(E.ruecknahmeSperre(alt,[leer('AR-91-01',{pdf:'AR-91-01.pdf'})],[]),[],'nur die PDF liegt noch da: XML entfernt');
+ assert.deepEqual(E.ruecknahmeSperre(alt,[leer('AR-92-01',{xml:'AR-92-01.xml'})],[]),[],'anderer Bericht ohne Werte');
 });
 console.log(`${n} Prüfungen ResultKit-Kern bestanden`);

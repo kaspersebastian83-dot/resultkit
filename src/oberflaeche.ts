@@ -52,7 +52,9 @@ export class Oberflaeche {
     <li><b>Ergebnisse übernehmen.</b> Der große Knopf unten rechts schreibt die geltenden Werte nach „_Ergebnisse.json“ – erst dann sehen PlanKit, FotoKit und die Projektzentrale die Werte. Kommen weitere Berichte: importieren und erneut übernehmen. Danach führt „Weiter“ zum Probenplan.</li>
    </ol>
    <p>Unter <b>„Mehr …“</b> unten links: Prüfberichte zeigen, Ansicht „Nach Stelle“ (eine Zeile je Probenahmestelle, PAK und Chlorid nebeneinander) oder „Je Probenart“, Ordner neu einlesen, anderes Projekt öffnen, Handbuch, Rückmeldung.</p>
-   <h3 id="rk-aenderungen">Neu in ResultKit 2.10.0 · 29.12.2026</h3>
+   <h3 id="rk-aenderungen">Neu in ResultKit 2.10.1 · 30.12.2026</h3>
+   <p><b>Alte Werte zurücknehmen:</b> Das geht nur noch, wenn die Prüfberichte wirklich aus dem Ordner genommen sind. Liegt eine XML noch da und lässt sich nur nicht lesen, bleiben die übernommenen Werte; ResultKit nennt die Datei und bittet, sie zu ersetzen.</p>
+   <h3>Neu in ResultKit 2.10.0 · 29.12.2026</h3>
    <p><b>Zahl prüfen:</b> Steht im Prüfbericht ein Wert wie „1.790“, ist nicht sicher, ob 1790 oder 1,79 gemeint ist. ResultKit rät nicht. Der Wert trägt jetzt „⚠ Zahl prüfen“, zählt in der Kachel, erscheint unter „Nur auffällige“ und steht mit Bemerkung auf der Druckseite. Bitte im PDF nachsehen.</p>
    <p><b>Alte Werte zurücknehmen:</b> Sind alle übernommenen Prüfberichte aus dem Ordner genommen, zeigt ein neuer Knopf nach einer Rückfrage auch FotoKit, BerichtKit und der Projektzentrale, dass die Werte nicht mehr gelten. In einem Plan, in dem sie schon stehen, zeigt PlanKit einen Hinweis.</p>
    <p><b>Unterordner:</b> Liegen Prüfberichte in einem Unterordner von „Laborergebnisse“, sagt ResultKit das. Gelesen werden weiterhin nur Dateien direkt in „Laborergebnisse“.</p>

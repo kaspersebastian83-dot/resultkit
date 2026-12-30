@@ -343,10 +343,20 @@ export function ergebnisDatei(u:Uebersicht,auftrag:LabReport|null,dateien:DateiS
 
 /** Führt die Übernahme noch Messwerte? Ohne sie gibt es nichts zurückzunehmen. */
 export const hatWerte=(d:ErgebnisDatei|null)=>!!d?.berichte.some(b=>b?.proben?.some(s=>s?.werte?.length));
+/** XML-Dateien, wegen denen nichts zurückgenommen wird (2.10.1): Sie liegen noch in „Laborergebnisse“, liefern aber keine Werte – nicht
+ *  lesbar (beschädigt, gesperrt) oder ein übernommener Prüfbericht, der darin jetzt ohne Messwerte steht. Ein Lesefehler ist keine
+ *  Entfernung. Welcher Bericht in einer unlesbaren Datei steckt, weiß niemand: Jede sperrt. Geprüft werden die gelesenen Dateien, nicht
+ *  die Übersicht: Dort kann eine neuere PDF desselben Berichts die XML ohne Werte verdrängt haben. */
+export function ruecknahmeSperre(alt:ErgebnisDatei|null,eingaenge:Eingang[],xmlUnlesbar:string[]):string[]{
+ const mitWerten=new Set((alt?.berichte||[]).filter(b=>b?.proben?.some(s=>s?.werte?.length)).map(b=>norm(b.bericht||'')).filter(Boolean));
+ return [...new Set([...xmlUnlesbar,...eingaenge.map(e=>e.report).filter(r=>r.sources.xml&&!r.rows.some(row=>row.werte?.length)&&mitWerten.has(norm(r.bericht))).map(r=>r.sources.xml!)])];
+}
+export const sperreSatz=(namen:string[])=>`${namen.map(n=>`„${n}“`).join(', ')} ${namen.length===1?'liegt':'liegen'} noch in „Laborergebnisse“, aber ResultKit kann daraus keine Messwerte lesen.`;
 /** Alte Werte zurücknehmen (2.10.0): Die übernommenen Prüfberichte liegen nicht mehr in „Laborergebnisse“, und kein anderer mit
  *  Messwerten ist da. Die Datei führt dann keinen Bericht mehr. Die entfallenen Berichte stehen in `ersetzt` ohne
- *  Nachfolger – daran erkennt PlanKit, dass im Plan noch ihre alten Werte stehen (planHinterResultKit). */
-export function zuruecknahme(alt:ErgebnisDatei,u:Uebersicht,auftrag:LabReport|null,dateien:DateiStand[],app:string,jetzt=new Date()):ErgebnisDatei{
+ *  Nachfolger – daran erkennt PlanKit, dass im Plan noch ihre alten Werte stehen (zurueckgenommen). sperre: aus ruecknahmeSperre. */
+export function zuruecknahme(alt:ErgebnisDatei,u:Uebersicht,auftrag:LabReport|null,dateien:DateiStand[],sperre:string[],app:string,jetzt=new Date()):ErgebnisDatei{
+ if(sperre.length)throw Error(`Nicht zurückgenommen: ${sperreSatz(sperre)} Die übernommenen Werte bleiben.`);
  const neu=ergebnisDatei(u,auftrag,dateien,app,jetzt);
  if(hatWerte(neu))throw Error('Es liegen wieder Prüfberichte mit Messwerten im Ordner – bitte „Ergebnisse übernehmen“.');
  const weg=new Set([...alt.berichte.map(b=>b?.bericht),...(Array.isArray(alt.ersetzt)?alt.ersetzt:[]).map(e=>e?.bericht)].filter((b):b is string=>typeof b==='string'&&!!b.trim()));
